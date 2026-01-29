@@ -8,7 +8,7 @@
 # This work is licensed under the MIT License.  Please see the LICENSE file or
 # http://opensource.org/licenses/MIT.
 
-import imp
+import importlib.util
 import os
 import sys
 from django.conf import settings
@@ -192,7 +192,13 @@ def load_modules():
         if f.endswith(".py"):
             pn = f[: -len(".py")]
             try:
-                imp.load_source(pn, os.path.join(_module_path, f))
+                filepath = os.path.join(_module_path, f)
+                # Use patchew_mods prefix to avoid shadowing stdlib modules
+                module_name = "patchew_mods." + pn
+                spec = importlib.util.spec_from_file_location(module_name, filepath)
+                module = importlib.util.module_from_spec(spec)
+                sys.modules[module_name] = module
+                spec.loader.exec_module(module)
             except:
                 traceback.print_exc()
     for cls in PatchewModule.__subclasses__():
