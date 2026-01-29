@@ -36,7 +36,7 @@ class ImportTest(PatchewTestCase):
         )
         uri = resp.data["message"]
         message = self.api_client.get(uri)
-        self.assertEquals(
+        self.assertEqual(
             message.data["tags"], ["Reviewed-by: Aurelien Jarno <aurelien@aurel32.net>"]
         )
 
@@ -48,17 +48,17 @@ class ImportTest(PatchewTestCase):
         )
         uri = resp.data["message"]
         message = self.api_client.get(uri)
-        self.assertEquals(
+        self.assertEqual(
             message.data["tags"], ["Reviewed-by: Eric Blake <eblake@redhat.com>"]
         )
         for patch in resp.data["patches"]:
             uri = patch["resource_uri"]
             message = self.api_client.get(uri)
-            self.assertEquals(message.data["tags"], [])
+            self.assertEqual(message.data["tags"], [])
         for patch in resp.data["replies"]:
             uri = patch["resource_uri"]
             message = self.api_client.get(uri)
-            self.assertEquals(message.data["tags"], [])
+            self.assertEqual(message.data["tags"], [])
 
     def test_mbox_with_8bit_tags(self):
         self.cli_login()

@@ -107,7 +107,7 @@ class TestingTestCase(PatchewTestCase, metaclass=abc.ABCMeta):
         td = resp.data
         self.assertIn("head", td)
         resp = self.get_test_result("a")
-        self.assertEquals(resp.data["status"], "running")
+        self.assertEqual(resp.data["status"], "running")
 
     def test_done(self):
         self.do_testing_done()
@@ -120,47 +120,47 @@ class TestingTestCase(PatchewTestCase, metaclass=abc.ABCMeta):
 
     def test_rest_basic(self):
         resp = self.get_test_result("a")
-        self.assertEquals(resp.data["status"], "pending")
+        self.assertEqual(resp.data["status"], "pending")
 
     def test_rest_done_success(self):
         self.do_testing_done(log="everything good!", status=Result.SUCCESS)
         resp = self.get_test_result("a")
-        self.assertEquals(resp.data["status"], "success")
-        self.assertEquals(resp.data["log"], "everything good!")
+        self.assertEqual(resp.data["status"], "success")
+        self.assertEqual(resp.data["log"], "everything good!")
         log = self.client.get(resp.data["log_url"])
-        self.assertEquals(log.status_code, 200)
-        self.assertEquals(log.content, b"everything good!")
+        self.assertEqual(log.status_code, 200)
+        self.assertEqual(log.content, b"everything good!")
 
     def test_rest_done_failure(self):
         self.do_testing_done(log="sorry no good", status=Result.FAILURE)
         resp = self.get_test_result("a")
-        self.assertEquals(resp.data["status"], "failure")
-        self.assertEquals(resp.data["log"], "sorry no good")
+        self.assertEqual(resp.data["status"], "failure")
+        self.assertEqual(resp.data["log"], "sorry no good")
         log = self.client.get(resp.data["log_url"])
-        self.assertEquals(log.status_code, 200)
-        self.assertEquals(log.content, b"sorry no good")
+        self.assertEqual(log.status_code, 200)
+        self.assertEqual(log.content, b"sorry no good")
 
     def test_api_report_success(self):
         self.api_login()
         self.do_testing_report(log="everything good!", passed=True)
         resp = self.get_test_result("a")
-        self.assertEquals(resp.data["data"]["is_timeout"], False)
-        self.assertEquals(resp.data["status"], "success")
+        self.assertEqual(resp.data["data"]["is_timeout"], False)
+        self.assertEqual(resp.data["status"], "success")
         log = self.client.get(resp.data["log_url"])
-        self.assertEquals(resp.data["log"], "everything good!")
-        self.assertEquals(log.status_code, 200)
-        self.assertEquals(log.content, b"everything good!")
+        self.assertEqual(resp.data["log"], "everything good!")
+        self.assertEqual(log.status_code, 200)
+        self.assertEqual(log.content, b"everything good!")
 
     def test_api_report_failure(self):
         self.api_login()
         self.do_testing_report(log="sorry no good", passed=False)
         resp = self.get_test_result("a")
-        self.assertEquals(resp.data["data"]["is_timeout"], False)
-        self.assertEquals(resp.data["status"], "failure")
-        self.assertEquals(resp.data["log"], "sorry no good")
+        self.assertEqual(resp.data["data"]["is_timeout"], False)
+        self.assertEqual(resp.data["status"], "failure")
+        self.assertEqual(resp.data["log"], "sorry no good")
         log = self.client.get(resp.data["log_url"])
-        self.assertEquals(log.status_code, 200)
-        self.assertEquals(log.content, b"sorry no good")
+        self.assertEqual(log.status_code, 200)
+        self.assertEqual(log.content, b"sorry no good")
 
 
 class MessageTestingTest(TestingTestCase):
@@ -180,7 +180,7 @@ class MessageTestingTest(TestingTestCase):
 
     def do_testing_report(self, **report):
         r = super().do_testing_report(**report)
-        self.assertEquals(r["type"], "series")
+        self.assertEqual(r["type"], "series")
         return r
 
     def get_test_result(self, test_name):
@@ -206,7 +206,7 @@ class ProjectTestingTest(TestingTestCase):
 
     def do_testing_report(self, **report):
         r = super().do_testing_report(**report)
-        self.assertEquals(r["type"], "project")
+        self.assertEqual(r["type"], "project")
         return r
 
     def get_test_result(self, test_name):

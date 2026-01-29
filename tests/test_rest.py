@@ -44,62 +44,62 @@ class RestTest(PatchewTestCase):
 
     def test_root(self):
         resp = self.api_client.get(self.REST_BASE)
-        self.assertEquals(resp.data["users"], self.REST_BASE + "users/")
-        self.assertEquals(resp.data["projects"], self.REST_BASE + "projects/")
-        self.assertEquals(resp.data["series"], self.REST_BASE + "series/")
+        self.assertEqual(resp.data["users"], self.REST_BASE + "users/")
+        self.assertEqual(resp.data["projects"], self.REST_BASE + "projects/")
+        self.assertEqual(resp.data["series"], self.REST_BASE + "series/")
         resp = self.api_client.get(self.REST_BASE, HTTP_HOST="patchew.org")
-        self.assertEquals(resp.data["users"], "http://patchew.org/api/v1/users/")
-        self.assertEquals(resp.data["projects"], "http://patchew.org/api/v1/projects/")
-        self.assertEquals(resp.data["series"], "http://patchew.org/api/v1/series/")
+        self.assertEqual(resp.data["users"], "http://patchew.org/api/v1/users/")
+        self.assertEqual(resp.data["projects"], "http://patchew.org/api/v1/projects/")
+        self.assertEqual(resp.data["series"], "http://patchew.org/api/v1/series/")
 
     def test_users(self):
         resp = self.api_client.get(self.REST_BASE + "users/")
-        self.assertEquals(len(resp.data["results"]), 1)
-        self.assertEquals(resp.data["results"][0]["resource_uri"], self.USER_BASE)
-        self.assertEquals(resp.data["results"][0]["username"], self.admin.username)
+        self.assertEqual(len(resp.data["results"]), 1)
+        self.assertEqual(resp.data["results"][0]["resource_uri"], self.USER_BASE)
+        self.assertEqual(resp.data["results"][0]["username"], self.admin.username)
 
     def test_user(self):
         resp = self.api_client.get(self.USER_BASE)
-        self.assertEquals(resp.data["resource_uri"], self.USER_BASE)
-        self.assertEquals(resp.data["username"], self.admin.username)
+        self.assertEqual(resp.data["resource_uri"], self.USER_BASE)
+        self.assertEqual(resp.data["username"], self.admin.username)
 
     def test_projects(self):
         resp = self.api_client.get(self.REST_BASE + "projects/")
-        self.assertEquals(len(resp.data["results"]), 3)
-        self.assertEquals(resp.data["results"][0]["resource_uri"], self.PROJECT_BASE)
-        self.assertEquals(resp.data["results"][0]["name"], "QEMU")
-        self.assertEquals(
+        self.assertEqual(len(resp.data["results"]), 3)
+        self.assertEqual(resp.data["results"][0]["resource_uri"], self.PROJECT_BASE)
+        self.assertEqual(resp.data["results"][0]["name"], "QEMU")
+        self.assertEqual(
             resp.data["results"][0]["mailing_list"], "qemu-devel@nongnu.org"
         )
-        self.assertEquals(resp.data["results"][1]["resource_uri"], self.SUBPROJECT_BASE)
-        self.assertEquals(resp.data["results"][1]["name"], "QEMU Block Layer")
-        self.assertEquals(
+        self.assertEqual(resp.data["results"][1]["resource_uri"], self.SUBPROJECT_BASE)
+        self.assertEqual(resp.data["results"][1]["name"], "QEMU Block Layer")
+        self.assertEqual(
             resp.data["results"][1]["mailing_list"], "qemu-block@nongnu.org"
         )
-        self.assertEquals(resp.data["results"][1]["parent_project"], self.PROJECT_BASE)
+        self.assertEqual(resp.data["results"][1]["parent_project"], self.PROJECT_BASE)
 
     def test_project(self):
         resp = self.api_client.get(self.PROJECT_BASE)
-        self.assertEquals(resp.data["resource_uri"], self.PROJECT_BASE)
-        self.assertEquals(resp.data["name"], "QEMU")
-        self.assertEquals(resp.data["mailing_list"], "qemu-devel@nongnu.org")
+        self.assertEqual(resp.data["resource_uri"], self.PROJECT_BASE)
+        self.assertEqual(resp.data["name"], "QEMU")
+        self.assertEqual(resp.data["mailing_list"], "qemu-devel@nongnu.org")
         resp = self.api_client.get(self.SUBPROJECT_BASE)
-        self.assertEquals(resp.data["resource_uri"], self.SUBPROJECT_BASE)
-        self.assertEquals(resp.data["name"], "QEMU Block Layer")
-        self.assertEquals(resp.data["mailing_list"], "qemu-block@nongnu.org")
-        self.assertEquals(resp.data["parent_project"], self.PROJECT_BASE)
+        self.assertEqual(resp.data["resource_uri"], self.SUBPROJECT_BASE)
+        self.assertEqual(resp.data["name"], "QEMU Block Layer")
+        self.assertEqual(resp.data["mailing_list"], "qemu-block@nongnu.org")
+        self.assertEqual(resp.data["parent_project"], self.PROJECT_BASE)
 
     def test_project_by_name(self):
         resp = self.api_client.get(self.REST_BASE + "projects/by-name/QEMU/")
-        self.assertEquals(resp.status_code, 307)
+        self.assertEqual(resp.status_code, 307)
         resp = self.api_client.get(resp["Location"])
-        self.assertEquals(resp.data["resource_uri"], self.PROJECT_BASE)
-        self.assertEquals(resp.data["name"], "QEMU")
-        self.assertEquals(resp.data["mailing_list"], "qemu-devel@nongnu.org")
+        self.assertEqual(resp.data["resource_uri"], self.PROJECT_BASE)
+        self.assertEqual(resp.data["name"], "QEMU")
+        self.assertEqual(resp.data["mailing_list"], "qemu-devel@nongnu.org")
         resp = self.api_client.get(
             self.REST_BASE + "projects/by-name/QEMU/?some=thing&foo=bar"
         )
-        self.assertEquals(resp.status_code, 307)
+        self.assertEqual(resp.status_code, 307)
         self.assertIn("some=thing", resp["Location"])
         self.assertIn("foo=bar", resp["Location"])
 
@@ -107,27 +107,27 @@ class RestTest(PatchewTestCase):
         self.p.config = {"git": {"push_to": "/tmp/aaa"}}
         self.p.save()
         resp = self.api_client.get(self.PROJECT_BASE + "config/")
-        self.assertEquals(resp.status_code, 401)
+        self.assertEqual(resp.status_code, 401)
         self.api_client.login(username=self.user, password=self.password)
         resp = self.api_client.get(self.PROJECT_BASE + "config/")
-        self.assertEquals(resp.status_code, 200)
-        self.assertEquals(resp.data["git"]["push_to"], "/tmp/aaa")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["git"]["push_to"], "/tmp/aaa")
 
     def test_project_config_put(self):
         new_config = {"git": {"push_to": "/tmp/bbb"}}
         resp = self.api_client.put(
             self.PROJECT_BASE + "config/", new_config, format="json"
         )
-        self.assertEquals(resp.status_code, 401)
+        self.assertEqual(resp.status_code, 401)
         self.api_client.login(username=self.user, password=self.password)
         resp = self.api_client.put(
             self.PROJECT_BASE + "config/", new_config, format="json"
         )
-        self.assertEquals(resp.status_code, 200)
-        self.assertEquals(resp.data["git"]["push_to"], "/tmp/bbb")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["git"]["push_to"], "/tmp/bbb")
         resp = self.api_client.get(self.PROJECT_BASE + "config/")
-        self.assertEquals(resp.status_code, 200)
-        self.assertEquals(resp.data["git"]["push_to"], "/tmp/bbb")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["git"]["push_to"], "/tmp/bbb")
 
     def test_project_maintainer_config_put(self):
         test = self.create_user(username="test", password="userpass")
@@ -138,11 +138,11 @@ class RestTest(PatchewTestCase):
         resp = self.api_client.put(
             self.PROJECT_BASE + "config/", new_config, format="json"
         )
-        self.assertEquals(resp.status_code, 200)
-        self.assertEquals(resp.data["git"]["push_to"], "/tmp/bbb")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["git"]["push_to"], "/tmp/bbb")
         resp = self.api_client.get(self.PROJECT_BASE + "config/")
-        self.assertEquals(resp.status_code, 200)
-        self.assertEquals(resp.data["git"]["push_to"], "/tmp/bbb")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["git"]["push_to"], "/tmp/bbb")
 
     def test_update_project_head(self):
         resp = self.apply_and_retrieve(
@@ -167,29 +167,29 @@ class RestTest(PatchewTestCase):
         resp_after = self.api_client.get(
             self.PROJECT_BASE + "series/" + "20160628014747.20971-1-famz@redhat.com/"
         )
-        self.assertEquals(resp_before.data["is_merged"], False)
-        self.assertEquals(resp.status_code, 200)
-        self.assertEquals(resp.data["count"], 1)
-        self.assertEquals(resp.data["new_head"], "000000")
-        self.assertEquals(resp_after.data["is_merged"], True)
+        self.assertEqual(resp_before.data["is_merged"], False)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["count"], 1)
+        self.assertEqual(resp.data["new_head"], "000000")
+        self.assertEqual(resp_after.data["is_merged"], True)
 
     def test_project_post_no_login(self):
         data = {"name": "keycodemapdb"}
         resp = self.api_client.post(self.REST_BASE + "projects/", data=data)
-        self.assertEquals(resp.status_code, 401)
+        self.assertEqual(resp.status_code, 401)
 
     def test_project_post_minimal(self):
         data = {"name": "keycodemapdb"}
         self.api_client.login(username=self.user, password=self.password)
         resp = self.api_client.post(self.REST_BASE + "projects/", data=data)
-        self.assertEquals(resp.status_code, 201)
-        self.assertEquals(
+        self.assertEqual(resp.status_code, 201)
+        self.assertEqual(
             resp.data["resource_uri"].startswith(self.REST_BASE + "projects/"), True
         )
-        self.assertEquals(resp.data["name"], data["name"])
+        self.assertEqual(resp.data["name"], data["name"])
 
         resp = self.api_client.get(resp.data["resource_uri"])
-        self.assertEquals(resp.data["name"], data["name"])
+        self.assertEqual(resp.data["name"], data["name"])
 
     def test_project_post(self):
         self.api_client.login(username=self.user, password=self.password)
@@ -204,30 +204,30 @@ class RestTest(PatchewTestCase):
             "parent_project": self.PROJECT_BASE,
         }
         resp = self.api_client.post(self.REST_BASE + "projects/", data=data)
-        self.assertEquals(resp.status_code, 201)
-        self.assertEquals(
+        self.assertEqual(resp.status_code, 201)
+        self.assertEqual(
             resp.data["resource_uri"].startswith(self.REST_BASE + "projects/"), True
         )
-        self.assertEquals(resp.data["name"], data["name"])
-        self.assertEquals(resp.data["mailing_list"], data["mailing_list"])
-        self.assertEquals(resp.data["prefix_tags"], data["prefix_tags"])
-        self.assertEquals(resp.data["url"], data["url"])
-        self.assertEquals(resp.data["git"], data["git"])
-        self.assertEquals(resp.data["description"], data["description"])
-        self.assertEquals(resp.data["display_order"], data["display_order"])
-        self.assertEquals(resp.data["logo"], None)
-        self.assertEquals(resp.data["parent_project"], self.PROJECT_BASE)
+        self.assertEqual(resp.data["name"], data["name"])
+        self.assertEqual(resp.data["mailing_list"], data["mailing_list"])
+        self.assertEqual(resp.data["prefix_tags"], data["prefix_tags"])
+        self.assertEqual(resp.data["url"], data["url"])
+        self.assertEqual(resp.data["git"], data["git"])
+        self.assertEqual(resp.data["description"], data["description"])
+        self.assertEqual(resp.data["display_order"], data["display_order"])
+        self.assertEqual(resp.data["logo"], None)
+        self.assertEqual(resp.data["parent_project"], self.PROJECT_BASE)
 
         resp = self.api_client.get(resp.data["resource_uri"])
-        self.assertEquals(resp.data["name"], data["name"])
-        self.assertEquals(resp.data["mailing_list"], data["mailing_list"])
-        self.assertEquals(resp.data["prefix_tags"], data["prefix_tags"])
-        self.assertEquals(resp.data["url"], data["url"])
-        self.assertEquals(resp.data["git"], data["git"])
-        self.assertEquals(resp.data["description"], data["description"])
-        self.assertEquals(resp.data["display_order"], data["display_order"])
-        self.assertEquals(resp.data["logo"], None)
-        self.assertEquals(resp.data["parent_project"], self.PROJECT_BASE)
+        self.assertEqual(resp.data["name"], data["name"])
+        self.assertEqual(resp.data["mailing_list"], data["mailing_list"])
+        self.assertEqual(resp.data["prefix_tags"], data["prefix_tags"])
+        self.assertEqual(resp.data["url"], data["url"])
+        self.assertEqual(resp.data["git"], data["git"])
+        self.assertEqual(resp.data["description"], data["description"])
+        self.assertEqual(resp.data["display_order"], data["display_order"])
+        self.assertEqual(resp.data["logo"], None)
+        self.assertEqual(resp.data["parent_project"], self.PROJECT_BASE)
 
     def test_project_results_list(self):
         resp1 = self.api_client.get(self.PROJECT_BASE)

@@ -166,7 +166,7 @@ class PatchewTestCase(dj_test.LiveServerTestCase):
             self.REST_BASE + "users/login/",
             {"username": username, "password": password},
         )
-        self.assertEquals(resp.status_code, 200)
+        self.assertEqual(resp.status_code, 200)
         self.api_client.force_authenticate(user, resp.data["key"])
         if not self.need_logout:
             self.addCleanup(self.api_logout)
@@ -174,7 +174,7 @@ class PatchewTestCase(dj_test.LiveServerTestCase):
 
     def api_logout(self):
         resp = self.api_client.post(self.REST_BASE + "users/logout/")
-        self.assertEquals(resp.status_code, 200)
+        self.assertEqual(resp.status_code, 200)
         self.api_client.force_authenticate(None, None)
 
     def apply_and_retrieve(self, mbox, project_id, msgid):

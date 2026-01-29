@@ -208,7 +208,7 @@ class GitTest(PatchewTestCase):
             self.REST_BASE + "series/unapplied/?target_repo=blah"
         )
         self.assertEqual(resp.status_code, 200)
-        self.assertEquals(len(resp.data["results"]), 0)
+        self.assertEqual(len(resp.data["results"]), 0)
 
         resp = self.api_client.get(
             self.REST_BASE
@@ -216,7 +216,7 @@ class GitTest(PatchewTestCase):
             + os.path.dirname(self.repo)
         )
         self.assertEqual(resp.status_code, 200)
-        self.assertEquals(len(resp.data["results"]), 1)
+        self.assertEqual(len(resp.data["results"]), 1)
 
         resp = self.api_client.get(
             self.REST_BASE
@@ -225,19 +225,19 @@ class GitTest(PatchewTestCase):
             + "/"
         )
         self.assertEqual(resp.status_code, 200)
-        self.assertEquals(len(resp.data["results"]), 1)
+        self.assertEqual(len(resp.data["results"]), 1)
 
         resp = self.api_client.get(
             self.REST_BASE + "series/unapplied/?target_repo=" + self.repo
         )
         self.assertEqual(resp.status_code, 200)
-        self.assertEquals(len(resp.data["results"]), 1)
+        self.assertEqual(len(resp.data["results"]), 1)
 
         resp = self.api_client.get(
             self.REST_BASE + "series/unapplied/?target_repo=" + self.repo + "/blah"
         )
         self.assertEqual(resp.status_code, 200)
-        self.assertEquals(len(resp.data["results"]), 0)
+        self.assertEqual(len(resp.data["results"]), 0)
 
     def test_rest_unapplied(self):
         self.cli_import("0004-multiple-patch-reviewed.mbox.gz")
@@ -250,15 +250,15 @@ class GitTest(PatchewTestCase):
         )
         resp = self.api_client.get(self.REST_BASE + "series/unapplied/")
         self.assertEqual(resp.status_code, 200)
-        self.assertEquals(len(resp.data["results"]), 1)
-        self.assertEquals(
+        self.assertEqual(len(resp.data["results"]), 1)
+        self.assertEqual(
             resp.data["results"][0]["message_id"],
             "1469192015-16487-1-git-send-email-berrange@redhat.com",
         )
         self.do_apply()
         resp = self.api_client.get(self.REST_BASE + "series/unapplied/")
         self.assertEqual(resp.status_code, 200)
-        self.assertEquals(len(resp.data["results"]), 0)
+        self.assertEqual(len(resp.data["results"]), 0)
 
     def test_git_push_options(self):
         self.p.config["git"]["use_git_push_option"] = True
