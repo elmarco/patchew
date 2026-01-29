@@ -374,7 +374,9 @@ class TestingResetTest(PatchewTestCase):
 
         self.api_login()
         self.client.post("/login/", {"username": self.user, "password": self.password})
-        self.client.post("/QEMU/%s/testing-reset/" % msg.message_id, {"test": "a", "next": "/"})
+        self.client.post(
+            "/QEMU/%s/testing-reset/" % msg.message_id, {"test": "a", "next": "/"}
+        )
 
         msg = Message.objects.all()[0]
         self.verify_results(
@@ -388,8 +390,12 @@ class TestingResetTest(PatchewTestCase):
         )
         self.assertFalse(msg.is_tested)
 
-        self.client.post("/QEMU/%s/testing-reset/" % msg.message_id, {"test": "b", "next": "/"})
-        self.client.post("/QEMU/%s/testing-reset/" % msg.message_id, {"test": "c", "next": "/"})
+        self.client.post(
+            "/QEMU/%s/testing-reset/" % msg.message_id, {"test": "b", "next": "/"}
+        )
+        self.client.post(
+            "/QEMU/%s/testing-reset/" % msg.message_id, {"test": "c", "next": "/"}
+        )
         self.verify_results(
             msg,
             {

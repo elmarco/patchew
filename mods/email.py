@@ -43,17 +43,14 @@ class DebugSMTP:
 
 
 class EmailModule(PatchewModule):
-    (
-        """
+    ("""
 
 Documentation
 -------------
 
 Email information is configured in "INI" style:
 
-"""
-        + _default_config
-    )
+""" + _default_config)
 
     name = "email"  # The notify method name
     default_config = _default_config

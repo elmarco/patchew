@@ -62,7 +62,9 @@ class MaintainerQueueTest(PatchewTestCase):
 
         # TODO: support and use REST API
         self.client.post("/login/", {"username": "test", "password": "1234"})
-        self.client.post("/QEMU/" + msg.message_id + "/mark-as-rejected/", {"next": "/"})
+        self.client.post(
+            "/QEMU/" + msg.message_id + "/mark-as-rejected/", {"next": "/"}
+        )
         query = QueuedSeries.objects.filter(user=self.testuser, name="reject")
         q = query.first()
         assert q
@@ -78,7 +80,9 @@ class MaintainerQueueTest(PatchewTestCase):
 
         # TODO: support and use REST API; same below
         self.client.post("/login/", {"username": "test", "password": "1234"})
-        self.client.post("/QEMU/" + msg.message_id + "/mark-as-rejected/", {"next": "/"})
+        self.client.post(
+            "/QEMU/" + msg.message_id + "/mark-as-rejected/", {"next": "/"}
+        )
         query = QueuedSeries.objects.filter(user=self.testuser, name="reject")
         q = query.first()
         assert q
@@ -106,7 +110,9 @@ class MaintainerQueueTest(PatchewTestCase):
 
         # TODO: support and use REST API
         self.client.post("/login/", {"username": "test", "password": "1234"})
-        self.client.post("/QEMU/" + msg.message_id + "/mark-as-rejected/", {"next": "/"})
+        self.client.post(
+            "/QEMU/" + msg.message_id + "/mark-as-rejected/", {"next": "/"}
+        )
         query = QueuedSeries.objects.filter(user=self.testuser, name="reject")
         q = query.first()
         assert q

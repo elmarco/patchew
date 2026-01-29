@@ -25,7 +25,6 @@ import rest_framework.test
 
 from api.models import Message, Result, Project
 
-
 BASE_DIR = os.path.join(os.path.dirname(__file__), "..")
 PATCHEW_CLI = os.path.join(BASE_DIR, "patchew-cli")
 RUN_DIR = tempfile.mkdtemp()
@@ -83,7 +82,9 @@ class PatchewTestCase(dj_test.LiveServerTestCase):
         """Run patchew-cli command and return (retcode, stdout, stderr)"""
         dbgopt = "-d" if debug else "-D"
         cmd = [PATCHEW_CLI, dbgopt, "-s", self.live_server_url] + argv
-        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd)
+        p = subprocess.Popen(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd
+        )
         a, b = p.communicate()
         a = a.decode("utf-8")
         b = b.decode("utf-8")

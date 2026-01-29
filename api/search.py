@@ -270,9 +270,7 @@ def __parser(_Q):
 
     def _make_filter_project(cond):
         ids = Project.get_project_ids_by_name(cond)
-        return SearchTerm(
-            project=cond,
-            query=_Q(project__pk__in=ids))
+        return SearchTerm(project=cond, query=_Q(project__pk__in=ids))
 
     def _make_filter_is(cond):
         if cond == "complete":
@@ -334,63 +332,79 @@ def __parser(_Q):
         else:
             return char
 
-    WordChar = charset(' \t<>{}()', reverse=True)
-    Space = One.where(lambda c: c == ' ' or c == '\t')
+    WordChar = charset(" \t<>{}()", reverse=True)
+    Space = One.where(lambda c: c == " " or c == "\t")
     Word = WordChar.repeat(lower=1)
-    WordNoColon = Word.filter(lambda x: ':' not in x.value)
+    WordNoColon = Word.filter(lambda x: ":" not in x.value)
     Spaces = Space.repeat(lower=1, reducer=lambda x, y: None)
-    RemoveBrackets = Terminal('<').repeat(upper=1).then(Word).skip(Terminal('>').repeat(upper=1))
+    RemoveBrackets = (
+        Terminal("<").repeat(upper=1).then(Word).skip(Terminal(">").repeat(upper=1))
+    )
 
-    Maint = (Terminal('maintained-by:') | Terminal('maint:'))
-    ResultOutcome = Terminal('failure:') | Terminal('success:') | Terminal('pending:') | Terminal('running:')
-    Ack = (Terminal('ack:') | Terminal('accept:') | Terminal('accepted:')).value(lambda x: ['accept'])
-    Nack = (Terminal('nack:') | Terminal('reject:') | Terminal('rejected:')).value(lambda x: ['reject'])
-    Review = (Terminal('review:') | Terminal('reviewed:')).value(lambda x: ['accept', 'reject'])
+    Maint = Terminal("maintained-by:") | Terminal("maint:")
+    ResultOutcome = (
+        Terminal("failure:")
+        | Terminal("success:")
+        | Terminal("pending:")
+        | Terminal("running:")
+    )
+    Ack = (Terminal("ack:") | Terminal("accept:") | Terminal("accepted:")).value(
+        lambda x: ["accept"]
+    )
+    Nack = (Terminal("nack:") | Terminal("reject:") | Terminal("rejected:")).value(
+        lambda x: ["reject"]
+    )
+    Review = (Terminal("review:") | Terminal("reviewed:")).value(
+        lambda x: ["accept", "reject"]
+    )
 
-    Timespan = Digit.repeat().then(charset('DWMYdwmy'), human_to_seconds)
-    Age = charset('<>').repeat(upper=1).then(Timespan, _make_filter_age)
-    AgeTerm = (Terminal('age:') | charset('<>', lookahead=True)).then(Age)
+    Timespan = Digit.repeat().then(charset("DWMYdwmy"), human_to_seconds)
+    Age = charset("<>").repeat(upper=1).then(Timespan, _make_filter_age)
+    AgeTerm = (Terminal("age:") | charset("<>", lookahead=True)).then(Age)
 
     SimpleFieldTerm = (
-            field('from:', Word, 'sender__icontains') |
-            field('to:', Word, 'recipients__icontains') |
-            field('id:', RemoveBrackets, 'message_id') |
-            field('rfcmsg822id:', RemoveBrackets, 'message_id') |
-            Terminal('project:').then(Word).value(_make_filter_project) |
-            Terminal('subject:').then(Word).value(K) |
-            Terminal('queue:').then(Word, lambda _, q: SearchQueue([q], 'me')) |
-            Maint.then(Word).value(SearchMaint) |
-            (Ack | Nack | Review).then(Word, SearchQueue) |
-            ResultOutcome.then(Word, _make_filter_result))
+        field("from:", Word, "sender__icontains")
+        | field("to:", Word, "recipients__icontains")
+        | field("id:", RemoveBrackets, "message_id")
+        | field("rfcmsg822id:", RemoveBrackets, "message_id")
+        | Terminal("project:").then(Word).value(_make_filter_project)
+        | Terminal("subject:").then(Word).value(K)
+        | Terminal("queue:").then(Word, lambda _, q: SearchQueue([q], "me"))
+        | Maint.then(Word).value(SearchMaint)
+        | (Ack | Nack | Review).then(Word, SearchQueue)
+        | ResultOutcome.then(Word, _make_filter_result)
+    )
 
     # _make_filter_is and _make_filter_not return None if the RHS is not accepted
     IsTerm = (
-            Terminal('is:').then(Word).value(_make_filter_is) |
-            Terminal('not:').then(Word).value(_make_filter_not)) \
-        .filter(lambda x: x is not None)
+        Terminal("is:").then(Word).value(_make_filter_is)
+        | Terminal("not:").then(Word).value(_make_filter_not)
+    ).filter(lambda x: x is not None)
 
-    HasTerm = (
-            Terminal('has:replies').value(lambda x: Q(last_comment_date__isnull=False)) |
-            field('has:', Word, 'properties__name'))
+    HasTerm = Terminal("has:replies").value(
+        lambda x: Q(last_comment_date__isnull=False)
+    ) | field("has:", Word, "properties__name")
 
     Conjunction = Forward()
     Disjunction = Forward()
 
-    BooleanTerm = (AgeTerm |
-            SimpleFieldTerm |
-            IsTerm |
-            HasTerm |
-            Conjunction |
-            Disjunction)
+    BooleanTerm = (
+        AgeTerm | SimpleFieldTerm | IsTerm | HasTerm | Conjunction | Disjunction
+    )
 
     # + and - try to match an "is:" condition, and falls back to a keyword
-    PlusTerm = Terminal('+').then(
-        WordNoColon.value(_make_filter_is_or_keyword) | BooleanTerm)
-    MinusTerm = Terminal('-').then(
-        WordNoColon.value(_make_filter_is_or_keyword) | BooleanTerm).value(operator.invert)
-    BasicTerm = charset('+-!', reverse=True, lookahead=True).then(
-        WordNoColon.value(K) | BooleanTerm)
-    BangTerm = Terminal('!').then(BasicTerm).value(operator.invert)
+    PlusTerm = Terminal("+").then(
+        WordNoColon.value(_make_filter_is_or_keyword) | BooleanTerm
+    )
+    MinusTerm = (
+        Terminal("-")
+        .then(WordNoColon.value(_make_filter_is_or_keyword) | BooleanTerm)
+        .value(operator.invert)
+    )
+    BasicTerm = charset("+-!", reverse=True, lookahead=True).then(
+        WordNoColon.value(K) | BooleanTerm
+    )
+    BangTerm = Terminal("!").then(BasicTerm).value(operator.invert)
 
     AnyTerm = PlusTerm | MinusTerm | BangTerm | BasicTerm
 
@@ -400,20 +414,21 @@ def __parser(_Q):
     Rest = Spaces.then(AnyTerm).repeat(value=SearchTrue(), reducer=operator.and_)
     ConjunctionTerms = AnyTerm.then(Rest, reducer=operator.and_)
 
-    Disjunction.is_(Terminal('{').then(DisjunctionTerms).skip(Terminal('}')))
-    Conjunction.is_(Terminal('(').then(ConjunctionTerms).skip(Terminal(')')))
+    Disjunction.is_(Terminal("{").then(DisjunctionTerms).skip(Terminal("}")))
+    Conjunction.is_(Terminal("(").then(ConjunctionTerms).skip(Terminal(")")))
 
     EmptySearch = Space.repeat(value=SearchTrue(), reducer=lambda x, y: x)
     return ConjunctionTerms | EmptySearch
 
+
 def parse(s, the_parser=__parser(Q)):
     results = the_parser(s)
     if not isinstance(results, compynator.core.Success):
-        #raise Exception("invalid search terms at '" + s + "'")
+        # raise Exception("invalid search terms at '" + s + "'")
         return SearchFalse()
     result = next(iter(results))
     if result.remain:
-        #raise Exception("invalid search terms at '" + result.remain + "'")
+        # raise Exception("invalid search terms at '" + result.remain + "'")
         return SearchFalse()
     return result.value
 
@@ -421,174 +436,174 @@ def parse(s, the_parser=__parser(Q)):
 class SearchEngine:
     """
 
-The general form of search string is a list of terms separated with space:
+    The general form of search string is a list of terms separated with space:
 
-    QUERY = TERM TERM ...
+        QUERY = TERM TERM ...
 
-Each term can be either a plain keyword, or a predict in the form of
-`PRED:EXP`, where PRED is the predefined filter and EXP is the parameters to be
-applied to the filter. As a simple example:
+    Each term can be either a plain keyword, or a predict in the form of
+    `PRED:EXP`, where PRED is the predefined filter and EXP is the parameters to be
+    applied to the filter. As a simple example:
 
-    bugfix from:Bob to:George age:>1w
+        bugfix from:Bob to:George age:>1w
 
-to search emails titled as 'bugfix' (a subject keyword filter) from Bob (a
-sender filter) to George (a recipient filter) before 1 week ago (an age
-filter).
+    to search emails titled as 'bugfix' (a subject keyword filter) from Bob (a
+    sender filter) to George (a recipient filter) before 1 week ago (an age
+    filter).
 
-or
+    or
 
-    bugfix from:Bob is:reviewed not:obsoleted
+        bugfix from:Bob is:reviewed not:obsoleted
 
-to search all emails from Bob that have "bugfix" in subject, and have been
-reviewed but is not obsoleted (by a new revision of this series). Because there
-are syntax shortcut for some predicts, it can be simplified as:
+    to search all emails from Bob that have "bugfix" in subject, and have been
+    reviewed but is not obsoleted (by a new revision of this series). Because there
+    are syntax shortcut for some predicts, it can be simplified as:
 
-    from:Bob fix +reviewed -tested
+        from:Bob fix +reviewed -tested
 
----
+    ---
 
-## Supported filter types
+    ## Supported filter types
 
-### Search by age
+    ### Search by age
 
- - Syntax: age:AGE
- - Syntax: >AGE
- - Syntax: <AGE
+     - Syntax: age:AGE
+     - Syntax: >AGE
+     - Syntax: <AGE
 
-Filter by age of the message. Supports "d" (day), "w" (week), "m" (month) and "y" (year) as units. Examples:
+    Filter by age of the message. Supports "d" (day), "w" (week), "m" (month) and "y" (year) as units. Examples:
 
- - age:1d
- - age:>2d
- - age:<1w
- - <1m
- - \>1w
+     - age:1d
+     - age:>2d
+     - age:<1w
+     - <1m
+     - \>1w
 
----
+    ---
 
-### Search by series state
+    ### Search by series state
 
-Syntax:
+    Syntax:
 
- - is:reviewed - all the patches in the series is reviewed
- - is:obsolete, is:obsoleted, is:old - the series has newer version
- - is:complete - the series has all the patches it contains
- - is:merged - the series is included in the project's git tree
- - is:pull - the series is a pull request
- - is:applied - a git tree is available for the series
- - has:replies - the series received a reply (apart from patches sent by the submitter)
+     - is:reviewed - all the patches in the series is reviewed
+     - is:obsolete, is:obsoleted, is:old - the series has newer version
+     - is:complete - the series has all the patches it contains
+     - is:merged - the series is included in the project's git tree
+     - is:pull - the series is a pull request
+     - is:applied - a git tree is available for the series
+     - has:replies - the series received a reply (apart from patches sent by the submitter)
 
-Example:
+    Example:
 
-    is:reviewed
+        is:reviewed
 
-"not:X" is the opposite of "is:X". "+X" and "-X" are shorter synonyms of "is:X"
-and "not:X" respectively.
+    "not:X" is the opposite of "is:X". "+X" and "-X" are shorter synonyms of "is:X"
+    and "not:X" respectively.
 
----
+    ---
 
-### Search addresses
+    ### Search addresses
 
- - Syntax: from:ADDRESS
- - Syntax: to:ADDRESS
+     - Syntax: from:ADDRESS
+     - Syntax: to:ADDRESS
 
-Compare the address info of message. Example:
+    Compare the address info of message. Example:
 
-    from:alice to:bob
+        from:alice to:bob
 
----
+    ---
 
-### Search by maintainer associated with the changeset
+    ### Search by maintainer associated with the changeset
 
- - Syntax: maintained-by:NAME
- - Syntax: maint:NAME
+     - Syntax: maintained-by:NAME
+     - Syntax: maint:NAME
 
-NAME can be the name, email or a substring of MAINTAINERS file entries of the
-maintainer.
+    NAME can be the name, email or a substring of MAINTAINERS file entries of the
+    maintainer.
 
----
+    ---
 
-### Search by result
+    ### Search by result
 
-Syntax:
+    Syntax:
 
- - pending:NAME, failure:NAME, running:NAME - any result with the given
-   name is in the pending/failure/running state
- - success:NAME - all results with the given name are in the success state
-   (and there is at least one result with the given name)
+     - pending:NAME, failure:NAME, running:NAME - any result with the given
+       name is in the pending/failure/running state
+     - success:NAME - all results with the given name are in the success state
+       (and there is at least one result with the given name)
 
-where NAME can be e.g. "git", "testing", "testing.TEST-NAME"
+    where NAME can be e.g. "git", "testing", "testing.TEST-NAME"
 
-Example:
+    Example:
 
-    success:git
-    failure:testing.FreeBSD
+        success:git
+        failure:testing.FreeBSD
 
----
+    ---
 
-### Search by review state
+    ### Search by review state
 
-Syntax:
+    Syntax:
 
- - accept:USERNAME or ack:USERNAME - the series was marked as accepted by the user
- - reject:USERNAME or nack:USERNAME - the series was marked as reject by the user
- - review:USERNAME - the series was marked as accepted or rejected by the user
- - watch:USERNAME - the series is in the user's watched queue
- - queue:NAME - the series is in the given queue of the current user
+     - accept:USERNAME or ack:USERNAME - the series was marked as accepted by the user
+     - reject:USERNAME or nack:USERNAME - the series was marked as reject by the user
+     - review:USERNAME - the series was marked as accepted or rejected by the user
+     - watch:USERNAME - the series is in the user's watched queue
+     - queue:NAME - the series is in the given queue of the current user
 
-USERNAME can be "me" to identify the current user
+    USERNAME can be "me" to identify the current user
 
----
+    ---
 
-### Reverse condition
+    ### Reverse condition
 
- - Syntax: !TERM
+     - Syntax: !TERM
 
-Negative of an expression. Example:
+    Negative of an expression. Example:
 
-    !is:reviewed     (query series that are not reviewed)
-    !has:replies     (query series that have not received any comment)
+        !is:reviewed     (query series that are not reviewed)
+        !has:replies     (query series that have not received any comment)
 
----
+    ---
 
-### Search by message id
+    ### Search by message id
 
- - Syntax: id:MESSAGE-ID
- - Syntax: rfc822msgid:MESSAGE-ID
+     - Syntax: id:MESSAGE-ID
+     - Syntax: rfc822msgid:MESSAGE-ID
 
-Exact match of message-id. Example:
+    Exact match of message-id. Example:
 
-    id:<1416902879-17422-1-git-send-email-user@domain.com>
+        id:<1416902879-17422-1-git-send-email-user@domain.com>
 
-or
+    or
 
-    id:1416902879-17422-1-git-send-email-user@domain.com
+        id:1416902879-17422-1-git-send-email-user@domain.com
 
-The two prefixes are equivalent.
+    The two prefixes are equivalent.
 
----
+    ---
 
-### Search by text
+    ### Search by text
 
- - Syntax: KEYWORD
+     - Syntax: KEYWORD
 
-Search text keyword in the email message. Example:
+    Search text keyword in the email message. Example:
 
-    regression
+        regression
 
----
+    ---
 
-### AND and OR
+    ### AND and OR
 
-- Syntax: { TERM TERM }
-- Syntax: ( TERM TERM )
+    - Syntax: { TERM TERM }
+    - Syntax: ( TERM TERM )
 
-Alternatives can be written within braces.  The query will match
-if at least one of the terms matches.
+    Alternatives can be written within braces.  The query will match
+    if at least one of the terms matches.
 
-AND is usually obtained just by writing terms next to each other,
-except inside braces.  For this reason you can also explicitly write
-an "AND" using parentheses.
-"""
+    AND is usually obtained just by writing terms next to each other,
+    except inside braces.  For this reason you can also explicitly write
+    an "AND" using parentheses.
+    """
 
     def __init__(self, terms, user):
         self.q = reduce(operator.and_, map(lambda t: parse(t), terms), SearchTrue())

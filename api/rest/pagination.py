@@ -11,7 +11,6 @@
 from rest_framework.pagination import LimitOffsetPagination
 from rest_framework.response import Response
 
-
 # remove count from paginator
 
 # This is referred to in settings.py, putting it with the rest of api/rest.py

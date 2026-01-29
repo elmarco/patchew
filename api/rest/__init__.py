@@ -211,6 +211,7 @@ class PluginMethodField(SerializerMethodField):
 
 # Users
 
+
 # TODO: include list of projects maintained by the user, login
 class UserSerializer(serializers.HyperlinkedModelSerializer):
     class Meta:
@@ -225,6 +226,7 @@ class UsersViewSet(viewsets.ModelViewSet):
 
 
 # Projects
+
 
 # TODO: include list of maintainers, connect plugins
 class ProjectSerializer(serializers.HyperlinkedModelSerializer):
@@ -546,7 +548,9 @@ class PatchewOrderingFilter(filters.OrderingFilter):
             if i[0] == "-":
                 i = i[1:]
             if i == "last_reply_date":
-                queryset = queryset.order_by(F("last_reply_date").desc(nulls_last=True), "-date")
+                queryset = queryset.order_by(
+                    F("last_reply_date").desc(nulls_last=True), "-date"
+                )
             else:
                 queryset = queryset.order_by("-" + i)
 
@@ -555,11 +559,11 @@ class PatchewOrderingFilter(filters.OrderingFilter):
     def get_template_context(self, request, queryset, view):
         ordering = self.get_ordering(request, queryset, view)
         context = {
-            'request': request,
-            'current': None if not ordering else ordering[0],
-            'param': self.ordering_param,
+            "request": request,
+            "current": None if not ordering else ordering[0],
+            "param": self.ordering_param,
         }
-        context['options'] = self.get_valid_fields(queryset, view, context)
+        context["options"] = self.get_valid_fields(queryset, view, context)
         return context
 
 
@@ -568,8 +572,8 @@ class SeriesViewSet(BaseMessageViewSet):
     queryset = Message.objects.filter(topic__isnull=False)
     filter_backends = (PatchewSearchFilter, PatchewOrderingFilter)
     search_fields = (SEARCH_PARAM,)
-    ordering_fields = ['date', 'id', 'last_reply_date']
-    ordering = ['id']
+    ordering_fields = ["date", "id", "last_reply_date"]
+    ordering = ["id"]
 
 
 class ProjectSeriesViewSet(

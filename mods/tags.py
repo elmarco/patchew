@@ -19,7 +19,6 @@ from django.utils.html import format_html
 
 import rest_framework
 
-
 REV_BY_PREFIX = "Reviewed-by:"
 BASED_ON_PREFIX = "Based-on:"
 SUPERSEDES_PREFIX = "Supersedes:"
@@ -36,21 +35,21 @@ BUILT_IN_TAGS = [REV_BY_PREFIX, BASED_ON_PREFIX, SUPERSEDES_PREFIX]
 class SeriesTagsModule(PatchewModule):
     """
 
-Documentation
--------------
+    Documentation
+    -------------
 
-This module is configured in "INI" style.
+    This module is configured in "INI" style.
 
-It has only one section named `[default]`. The only supported option is tags:
+    It has only one section named `[default]`. The only supported option is tags:
 
-    [default]
-    tags = Reviewed-by, Tested-by, Reported-by, Acked-by, Suggested-by
+        [default]
+        tags = Reviewed-by, Tested-by, Reported-by, Acked-by, Suggested-by
 
-The `tags` option contains the tag line prefixes (must be followed by colon)
-that should be treated as meaningful patch status tags, and picked up from
-series cover letter, patch mail body and their replies.
+    The `tags` option contains the tag line prefixes (must be followed by colon)
+    that should be treated as meaningful patch status tags, and picked up from
+    series cover letter, patch mail body and their replies.
 
-"""
+    """
 
     name = "tags"
     default_config = _default_config

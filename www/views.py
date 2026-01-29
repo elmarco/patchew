@@ -68,7 +68,10 @@ def prepare_message(request, project, m, for_message_view):
     m.extra_status = []
     m.extra_ops = []
     dispatch_module_hook(
-        "prepare_message_hook", request=request, message=m, for_message_view=for_message_view
+        "prepare_message_hook",
+        request=request,
+        message=m,
+        for_message_view=for_message_view,
     )
     if m.is_merged:
         m.status_tags = [
@@ -149,7 +152,9 @@ def gen_page_links(query, cur_page, pagesize, extra_params):
     i = 1
     offset = 1
     while offset <= total:
-        if (i > start and abs(i - cur_page) >= 3 and max_page - i >= 3) or (offset > pagesize * limit):
+        if (i > start and abs(i - cur_page) >= 3 and max_page - i >= 3) or (
+            offset > pagesize * limit
+        ):
             if not ddd:
                 result = {"title": "...", "class": "disabled", "url": ""}
                 ret.append(result)

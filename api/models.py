@@ -65,9 +65,7 @@ class Result(models.Model):
     data = jsonfield.JSONField(default={})
 
     # This field is denormalized in the case of MessageResult
-    project = models.ForeignKey(
-        "Project", related_name="+", on_delete=models.CASCADE
-    )
+    project = models.ForeignKey("Project", related_name="+", on_delete=models.CASCADE)
 
     class Meta:
         index_together = [("status", "name", "project")]
@@ -303,7 +301,7 @@ class Project(models.Model):
 
     @classmethod
     def get_project_ids_by_id(cls, id):
-        q = cls.objects.filter(Q(id=id) | Q(parent_project__id=id)).values_list('id')
+        q = cls.objects.filter(Q(id=id) | Q(parent_project__id=id)).values_list("id")
         # Force execution of the query.  PostgreSQL sometimes (but not always...)
         # sees the subquery and does not use the (project, topic, date) index;
         # instead it uses the (topic, date) index and filters on the project later,
@@ -313,7 +311,9 @@ class Project(models.Model):
 
     @classmethod
     def get_project_ids_by_name(cls, name):
-        q = cls.objects.filter(Q(name=name) | Q(parent_project__name=name)).values_list('id')
+        q = cls.objects.filter(Q(name=name) | Q(parent_project__name=name)).values_list(
+            "id"
+        )
         return [x[0] for x in list(q)]
 
     def get_project_head(self):

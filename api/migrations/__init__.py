@@ -30,6 +30,7 @@ def delete_blob(name):
     except FileNotFoundError:
         pass
 
+
 def load_blob_json_safe(name):
     try:
         return json.loads(load_blob(name))

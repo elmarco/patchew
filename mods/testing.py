@@ -388,15 +388,20 @@ class TestingModule(PatchewModule):
             return
         # results are prefetched, so do not use get_testing_results
         if for_message_view:
-            if (
-                message.project.maintained_by(request.user)
-                and any((r.name.startswith('testing.') and r.status != Result.PENDING
-                         for r in message.results.all()))
+            if message.project.maintained_by(request.user) and any(
+                (
+                    r.name.startswith("testing.") and r.status != Result.PENDING
+                    for r in message.results.all()
+                )
             ):
                 message.extra_ops += self._build_reset_ops(message)
 
-        elif any((r.name.startswith('testing.') and r.status == Result.FAILURE
-                for r in message.results.all())):
+        elif any(
+            (
+                r.name.startswith("testing.") and r.status == Result.FAILURE
+                for r in message.results.all()
+            )
+        ):
             message.status_tags.append(
                 {
                     "title": "Testing failed",

@@ -17,11 +17,11 @@ from django.utils.safestring import mark_safe
 
 
 class ANSIProcessor:
-    RE_STRING = "[^\b\t\n\f\r\x1B]+"
+    RE_STRING = "[^\b\t\n\f\r\x1b]+"
     RE_NUMS = "[0-9]+(?:;[0-9]+)*"
     RE_CSI = r"\[\??(?:" + RE_NUMS + ")?[^;0-9]"
     RE_OSC = r"].*?(?:\x1B\\|\x07)"
-    RE_CONTROL = "\x1B(?:%s|%s|[^][])|\r\n|[\b\t\n\f\r]" % (RE_CSI, RE_OSC)
+    RE_CONTROL = "\x1b(?:%s|%s|[^][])|\r\n|[\b\t\n\f\r]" % (RE_CSI, RE_OSC)
     RE = re.compile("(%s)|(%s)" % (RE_STRING, RE_CONTROL))
 
     def __init__(self):
@@ -297,10 +297,10 @@ class ANSI2TextConverter(ANSIProcessor):
         "\x04": "\u2404",
         "\x05": "\u2405",
         "\x06": "\u2406",
-        "\x07": "\U00001F514",
-        "\x0B": "\u240B",
-        "\x0E": "\u240E",
-        "\x0F": "\u240F",
+        "\x07": "\U00001f514",
+        "\x0b": "\u240b",
+        "\x0e": "\u240e",
+        "\x0f": "\u240f",
         "\x10": "\u2410",
         "\x11": "\u2411",
         "\x12": "\u2412",
@@ -311,15 +311,15 @@ class ANSI2TextConverter(ANSIProcessor):
         "\x17": "\u2417",
         "\x18": "\u2418",
         "\x19": "\u2419",
-        "\x1A": "\u241A",
-        "\x1B": "\u241B",
-        "\x1C": "\u241C",
-        "\x1D": "\u241D",
-        "\x1E": "\u241E",
-        "\x1F": "\u241F",
-        "\x7F": "\u2326",
+        "\x1a": "\u241a",
+        "\x1b": "\u241b",
+        "\x1c": "\u241c",
+        "\x1d": "\u241d",
+        "\x1e": "\u241e",
+        "\x1f": "\u241f",
+        "\x7f": "\u2326",
     }
-    RE_SYMBOLS = re.compile("[\x00-\x1F\x7F]")
+    RE_SYMBOLS = re.compile("[\x00-\x1f\x7f]")
 
     def _write_span(self, text, class_id):
         yield self.RE_SYMBOLS.sub(lambda x: self.SYMBOLS[x.group(0)], text)
@@ -338,9 +338,9 @@ class ANSI2HTMLConverter(ANSIProcessor):
         "\x05": "&#x2405;",
         "\x06": "&#x2406;",
         "\x07": "&#x1F514;",
-        "\x0B": "&#x240B;",
-        "\x0E": "&#x240E;",
-        "\x0F": "&#x240F;",
+        "\x0b": "&#x240B;",
+        "\x0e": "&#x240E;",
+        "\x0f": "&#x240F;",
         "\x10": "&#x2410;",
         "\x11": "&#x2411;",
         "\x12": "&#x2412;",
@@ -351,18 +351,18 @@ class ANSI2HTMLConverter(ANSIProcessor):
         "\x17": "&#x2417;",
         "\x18": "&#x2418;",
         "\x19": "&#x2419;",
-        "\x1A": "&#x241A;",
-        "\x1B": "&#x241B;",
-        "\x1C": "&#x241C;",
-        "\x1D": "&#x241D;",
-        "\x1E": "&#x241E;",
-        "\x1F": "&#x241F;",
+        "\x1a": "&#x241A;",
+        "\x1b": "&#x241B;",
+        "\x1c": "&#x241C;",
+        "\x1d": "&#x241D;",
+        "\x1e": "&#x241E;",
+        "\x1f": "&#x241F;",
         "<": "&lt;",
         ">": "&gt;",
         "&": "&amp;",
-        "\x7F": "&#x2326;",
+        "\x7f": "&#x2326;",
     }
-    RE_ENTITIES = re.compile("[\x00-\x1F<>&\x7F]")
+    RE_ENTITIES = re.compile("[\x00-\x1f<>&\x7f]")
 
     COLORS = [
         "BLK",
@@ -503,8 +503,7 @@ class LogView(View, metaclass=abc.ABCMeta):
     # Putting this in a template would be nice, but it would also
     # consume more memory because we would not be able to just
     # "yield from" into the StreamingHttpResponse.
-    HTML_PROLOG = mark_safe(
-        """<!DOCTYPE html><html><head>
+    HTML_PROLOG = mark_safe("""<!DOCTYPE html><html><head>
 <link rel="stylesheet" href="/static/css/ansi2html.css">
 <style type="text/css">*{margin:0px;padding:0px;background:#333}
 pre { font-size: 13px; line-height: 1.42857143; white-space: pre-wrap; word-wrap: break-word; max-width: 100%;}
@@ -517,8 +516,7 @@ if (parent.jQuery && parent.jQuery.colorbox) {
             parent.jQuery.colorbox.close();
         }
     });
-}</script><body>"""
-    )
+}</script><body>""")
 
     def generate_html(self, log):
         yield self.HTML_PROLOG

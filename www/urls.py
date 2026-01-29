@@ -38,7 +38,9 @@ urlpatterns += [
     path("search", views.view_search, name="search"),
     path("search-help", views.view_search_help, name="search_help"),
     re_path(r"^(?P<project>[^/]*)/$", views.view_series_list, name="series_list"),
-    re_path(r"^(?P<project>[^/]*)/info$", views.view_project_detail, name="project_detail"),
+    re_path(
+        r"^(?P<project>[^/]*)/info$", views.view_project_detail, name="project_detail"
+    ),
     re_path(
         r"^(?P<project>[^/]*)/logs/(?P<name>.*)/",
         views.ProjectLogViewer.as_view(),

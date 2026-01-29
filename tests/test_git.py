@@ -204,23 +204,38 @@ class GitTest(PatchewTestCase):
             + "series/20160628014747.20971-1-famz@redhat.com/results/git/",
             {"status": "success"},
         )
-        resp = self.api_client.get(self.REST_BASE + "series/unapplied/?target_repo=blah")
+        resp = self.api_client.get(
+            self.REST_BASE + "series/unapplied/?target_repo=blah"
+        )
         self.assertEqual(resp.status_code, 200)
         self.assertEquals(len(resp.data["results"]), 0)
 
-        resp = self.api_client.get(self.REST_BASE + "series/unapplied/?target_repo=" + os.path.dirname(self.repo))
+        resp = self.api_client.get(
+            self.REST_BASE
+            + "series/unapplied/?target_repo="
+            + os.path.dirname(self.repo)
+        )
         self.assertEqual(resp.status_code, 200)
         self.assertEquals(len(resp.data["results"]), 1)
 
-        resp = self.api_client.get(self.REST_BASE + "series/unapplied/?target_repo=" + os.path.dirname(self.repo) + '/')
+        resp = self.api_client.get(
+            self.REST_BASE
+            + "series/unapplied/?target_repo="
+            + os.path.dirname(self.repo)
+            + "/"
+        )
         self.assertEqual(resp.status_code, 200)
         self.assertEquals(len(resp.data["results"]), 1)
 
-        resp = self.api_client.get(self.REST_BASE + "series/unapplied/?target_repo=" + self.repo)
+        resp = self.api_client.get(
+            self.REST_BASE + "series/unapplied/?target_repo=" + self.repo
+        )
         self.assertEqual(resp.status_code, 200)
         self.assertEquals(len(resp.data["results"]), 1)
 
-        resp = self.api_client.get(self.REST_BASE + "series/unapplied/?target_repo=" + self.repo + '/blah')
+        resp = self.api_client.get(
+            self.REST_BASE + "series/unapplied/?target_repo=" + self.repo + "/blah"
+        )
         self.assertEqual(resp.status_code, 200)
         self.assertEquals(len(resp.data["results"]), 0)
 
@@ -256,6 +271,7 @@ class GitTest(PatchewTestCase):
         self.cli_import("0025-foo-patch-review.mbox.gz")
         out, err = self.do_apply(True)
         self.assertIn("ci.skip", out)
+
 
 if __name__ == "__main__":
     main()

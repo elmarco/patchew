@@ -300,8 +300,11 @@ class GitModule(PatchewModule):
         projects = [
             pid for pid, config in projects if match_target_repo(config, target_repo)
         ]
-        return Message.objects.filter(results__name="git", results__status="pending",
-                                      results__project__pk__in=projects)
+        return Message.objects.filter(
+            results__name="git",
+            results__status="pending",
+            results__project__pk__in=projects,
+        )
 
 
 class UnappliedSeriesSerializer(SeriesSerializer):

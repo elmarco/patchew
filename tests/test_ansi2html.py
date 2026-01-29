@@ -374,7 +374,7 @@ class ANSI2TextTest(unittest.TestCase):
         self.assertAnsi("a\f", "a\n" + ANSI2TextConverter.FF)
         self.assertAnsi("a\n\f", "a\n\n" + ANSI2TextConverter.FF)
         self.assertAnsi("<", "<")
-        self.assertAnsi("\x07", "\U00001F514")
+        self.assertAnsi("\x07", "\U00001f514")
 
     # backspace and carriage return
     def test_set_pos(self):
