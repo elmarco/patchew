@@ -10,7 +10,7 @@
 
 from collections import OrderedDict
 import re
-from django.conf.urls import url
+from django.urls import path, re_path
 from django.core.exceptions import PermissionDenied
 from django.http import (
     Http404,
@@ -309,82 +309,82 @@ class MaintainerModule(PatchewModule):
 
     def www_url_hook(self, urlpatterns):
         urlpatterns.append(
-            url(
+            re_path(
                 r"^(?P<project>[^/]*)/(?P<message_id>.*)/mark-as-merged/",
                 self.www_view_mark_as_merged,
                 name="mark-as-merged",
             )
         )
         urlpatterns.append(
-            url(
+            re_path(
                 r"^(?P<project>[^/]*)/(?P<message_id>.*)/clear-merged/",
                 self.www_view_clear_merged,
                 name="clear-merged",
             )
         )
         urlpatterns.append(
-            url(
+            re_path(
                 r"^(?P<project>[^/]*)/(?P<message_id>.*)/mark-as-accepted/",
                 self.www_view_mark_accepted,
                 name="mark-as-accepted",
             )
         )
         urlpatterns.append(
-            url(
+            re_path(
                 r"^(?P<project>[^/]*)/(?P<message_id>.*)/mark-as-rejected/",
                 self.www_view_mark_rejected,
                 name="mark-as-rejected",
             )
         )
         urlpatterns.append(
-            url(
+            re_path(
                 r"^(?P<project>[^/]*)/(?P<message_id>.*)/clear-reviewed/",
                 self.www_view_clear_reviewed,
                 name="clear-reviewed",
             )
         )
         urlpatterns.append(
-            url(
+            re_path(
                 r"^(?P<project>[^/]*)/(?P<message_id>.*)/add-to-queue/",
                 self.www_view_add_to_queue,
                 name="add-to-queue",
             )
         )
         urlpatterns.append(
-            url(
+            re_path(
                 r"^(?P<project>[^/]*)/(?P<message_id>.*)/drop-from-queue/(?P<queue>[^/]*)/",
                 self.www_view_drop_from_queue,
                 name="drop-from-queue",
             )
         )
         urlpatterns.append(
-            url(
+            re_path(
                 r"^my-queues/(?P<project>[^/]*)/(?P<queue>[^/]*)/remove/",
                 self.www_view_search_drop_from_queue,
                 name="search-drop-from-queue",
             )
         )
         urlpatterns.append(
-            url(
+            re_path(
                 r"^my-queues/(?P<project>[^/]*)/(?P<name>[^/]*)/$",
                 self.www_view_queue,
                 name="maintainer_queue",
             )
         )
         urlpatterns.append(
-            url(
+            re_path(
                 r"^my-queues/(?P<project>[^/]*)/(?P<name>[^/]*)/mbox$",
                 self.www_download_queue_mbox,
                 name="maintainer_queue_mbox",
             )
         )
         urlpatterns.append(
-            url(r"^my-queues/(?P<project>[^/]*)/$", self.www_view_my_queues)
+            re_path(r"^my-queues/(?P<project>[^/]*)/$", self.www_view_my_queues)
         )
-        urlpatterns.append(url(r"^my-queues/$", self.www_view_my_queues))
+        urlpatterns.append(path("my-queues/", self.www_view_my_queues))
         urlpatterns.append(
-            url(
-                r"^watch-query/$",
+            path(
+                "watch-query/",
                 self.www_view_watch_query,
                 name="maintainer_watch_query",
             )

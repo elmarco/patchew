@@ -9,7 +9,7 @@
 # http://opensource.org/licenses/MIT.
 
 from collections import namedtuple
-from django.conf.urls import url
+from django.urls import re_path
 from django.urls import reverse
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
@@ -140,7 +140,7 @@ class DiffModule(PatchewModule):
 
     def www_url_hook(self, urlpatterns):
         urlpatterns.append(
-            url(
+            re_path(
                 r"^(?P<project>[^/]*)/(?P<series_left>.*)/diff/(?P<series_right>.*)/",
                 self.www_view_series_diff,
                 name="series_diff",

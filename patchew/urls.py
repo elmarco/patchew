@@ -23,16 +23,16 @@ Including another URLconf
     1. Import the include() function: from django.conf.urls import url, include
     2. Add a URL to urlpatterns:  url(r'^blog/', include('blog.urls'))
 """
-from django.conf.urls import include, url
+from django.urls import include, path, re_path
 from api.admin import admin_site
 from django.conf.urls.static import static
 from django.conf import settings
 
 urlpatterns = (
     [
-        url(r"^admin/", admin_site.urls),
-        url(r"^api/", include("api.urls")),
-        url(r"^", include("www.urls")),
+        re_path(r"^admin/", admin_site.urls),
+        path("api/", include("api.urls")),
+        path("", include("www.urls")),
     ]
     + static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
     + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
@@ -41,4 +41,4 @@ urlpatterns = (
 if settings.DEBUG:
     import debug_toolbar
 
-    urlpatterns = [url(r"^__debug__/", include(debug_toolbar.urls))] + urlpatterns
+    urlpatterns = [path("__debug__/", include(debug_toolbar.urls))] + urlpatterns

@@ -11,7 +11,7 @@
 import os
 import subprocess
 import rest_framework
-from django.conf.urls import url
+from django.urls import path, re_path
 from django.http import Http404, HttpResponseRedirect
 from django.urls import reverse
 from django.core.exceptions import PermissionDenied
@@ -268,15 +268,15 @@ class GitModule(PatchewModule):
 
     def www_url_hook(self, urlpatterns):
         urlpatterns.append(
-            url(
+            re_path(
                 r"^git-reset/(?P<series>.*)/", self.www_view_git_reset, name="git_reset"
             )
         )
 
     def api_url_hook(self, urlpatterns):
         urlpatterns.append(
-            url(
-                r"^v1/series/unapplied/$",
+            path(
+                "v1/series/unapplied/",
                 UnappliedSeriesView.as_view(),
                 name="unapplied",
             )

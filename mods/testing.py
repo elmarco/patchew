@@ -8,7 +8,7 @@
 # This work is licensed under the MIT License.  Please see the LICENSE file or
 # http://opensource.org/licenses/MIT.
 
-from django.conf.urls import url
+from django.urls import re_path
 from django.http import HttpResponseForbidden, Http404, HttpResponseRedirect
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q
@@ -267,21 +267,21 @@ class TestingModule(PatchewModule):
 
     def www_url_hook(self, urlpatterns):
         urlpatterns.append(
-            url(
+            re_path(
                 r"^(?P<project>[^/]*)/testing-reset/",
                 self.www_view_project_testing_reset,
                 name="project-testing-reset",
             )
         )
         urlpatterns.append(
-            url(
+            re_path(
                 r"^(?P<project>[^/]*)/(?P<series>.*)/testing-reset/",
                 self.www_view_series_testing_reset,
                 name="series-testing-reset",
             )
         )
         urlpatterns.append(
-            url(
+            re_path(
                 r"^(?P<project>[^/]*)/badge.(?P<ext>svg|png)$",
                 self.www_view_badge,
                 name="testing-badge",
@@ -290,7 +290,7 @@ class TestingModule(PatchewModule):
 
     def api_url_hook(self, urlpatterns):
         urlpatterns.append(
-            url(
+            re_path(
                 r"^v1/projects/(?P<pk>[^/]*)/get-test/$",
                 GetTestView.as_view(),
                 name="get-test",

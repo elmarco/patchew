@@ -10,7 +10,7 @@
 
 from rest_auth.views import LoginView, LogoutView
 
-from django.conf.urls import url, include
+from django.urls import include, path, re_path
 from rest_framework.routers import DefaultRouter
 from rest_framework_nested.routers import NestedDefaultRouter
 from rest_framework.schemas import get_schema_view
@@ -26,7 +26,7 @@ def _build_urls(base=None, r=[]):
         if cls.name:
             # API views should handle the authentication explicitly, disable
             # csrf check to simplify client code
-            r.append(url("^" + cls.name + "/", cls.as_view()))
+            r.append(re_path("^" + cls.name + "/", cls.as_view()))
         else:
             _build_urls(cls, r)
     return r
@@ -60,16 +60,16 @@ schema_view = get_schema_view(
 urlpatterns = _build_urls()
 dispatch_module_hook("api_url_hook", urlpatterns=urlpatterns)
 urlpatterns += [
-    url(
+    re_path(
         r"^v1/projects/by-name/(?P<name>[^/]*)(?P<tail>/.*|$)",
         rest.ProjectsByNameView.as_view(),
     ),
-    url(r"^v1/users/login/$", LoginView.as_view(), name="rest_login"),
-    url(r"^v1/users/logout/$", LogoutView.as_view(), name="rest_logout"),
-    url(r"^v1/", include(router.urls)),
-    url(r"^v1/", include(projects_router.urls)),
-    url(r"^v1/", include(results_router.urls)),
-    url(r"^v1/schema/$", schema_view),
+    path("v1/users/login/", LoginView.as_view(), name="rest_login"),
+    path("v1/users/logout/", LogoutView.as_view(), name="rest_logout"),
+    path("v1/", include(router.urls)),
+    path("v1/", include(projects_router.urls)),
+    path("v1/", include(results_router.urls)),
+    path("v1/schema/", schema_view),
     # Use the base class's handler by default
-    url(r".*", views.APIView.as_view()),
+    re_path(r".*", views.APIView.as_view()),
 ]

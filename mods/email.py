@@ -8,7 +8,7 @@
 # This work is licensed under the MIT License.  Please see the LICENSE file or
 # http://opensource.org/licenses/MIT.
 
-from django.conf.urls import url
+from django.urls import re_path
 from django.http import HttpResponse, Http404
 from django.urls import reverse
 from django.core.exceptions import PermissionDenied
@@ -199,7 +199,7 @@ Email information is configured in "INI" style:
 
     def www_url_hook(self, urlpatterns):
         urlpatterns.append(
-            url(
+            re_path(
                 r"^email-bounce/(?P<message_id>.*)/",
                 self.www_view_email_bounce,
                 name="email-bounce",
