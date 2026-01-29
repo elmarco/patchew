@@ -62,7 +62,7 @@ class Result(models.Model):
         ],
     )
     log_entry = models.OneToOneField(LogEntry, on_delete=models.CASCADE, null=True)
-    data = jsonfield.JSONField(default={})
+    data = jsonfield.JSONField(default=dict)
 
     # This field is denormalized in the case of MessageResult
     project = models.ForeignKey("Project", related_name="+", on_delete=models.CASCADE)
@@ -198,8 +198,8 @@ class Project(models.Model):
         ),
     )
     maintainers = models.ManyToManyField(User, blank=True)
-    config = jsonfield.JSONField(default={})
-    properties = jsonfield.JSONField(default={})
+    config = jsonfield.JSONField(default=dict)
+    properties = jsonfield.JSONField(default=dict)
 
     def __str__(self):
         return self.name
@@ -652,7 +652,7 @@ class Message(models.Model):
     version = models.PositiveSmallIntegerField(default=0)
     sender = jsonfield.JSONCharField(max_length=4096, db_index=True)
     recipients = jsonfield.JSONField()
-    tags = jsonfield.JSONField(default=[])
+    tags = jsonfield.JSONField(default=list)
     prefixes = jsonfield.JSONField(blank=True)
     is_complete = models.BooleanField(default=False)
     is_patch = models.BooleanField()
@@ -677,8 +677,8 @@ class Message(models.Model):
 
     objects = MessageManager()
 
-    maintainers = jsonfield.JSONField(blank=True, default=[])
-    properties = jsonfield.JSONField(default={})
+    maintainers = jsonfield.JSONField(blank=True, default=list)
+    properties = jsonfield.JSONField(default=dict)
 
     def get_mbox_obj(self):
         if not hasattr(self, "_mbox_obj"):
