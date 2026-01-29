@@ -10,6 +10,7 @@
 
 from collections import OrderedDict
 import json
+import warnings
 
 from django.contrib.auth.models import User
 
@@ -792,8 +793,12 @@ class RestTest(PatchewTestCase):
         )
 
     def test_schema(self):
-        resp = self.api_client.get(self.REST_BASE + "schema/")
-        self.assertEqual(resp.status_code, 200)
+        with warnings.catch_warnings():
+            warnings.filterwarnings(
+                "ignore", message="You have a duplicated operationId"
+            )
+            resp = self.api_client.get(self.REST_BASE + "schema/")
+            self.assertEqual(resp.status_code, 200)
 
 
 if __name__ == "__main__":
