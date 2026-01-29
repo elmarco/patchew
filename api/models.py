@@ -14,10 +14,10 @@ import re
 
 from django.core import validators
 from django.db import models
-from django.db.models import Q
+from django.db.models import Q, JSONField
 from django.contrib.auth.models import User
 from django.urls import reverse
-import jsonfield
+from django.utils import timezone
 import lzma
 
 from mbox import MboxMessage, decode_payload
@@ -62,13 +62,15 @@ class Result(models.Model):
         ],
     )
     log_entry = models.OneToOneField(LogEntry, on_delete=models.CASCADE, null=True)
-    data = jsonfield.JSONField(default=dict)
+    data = JSONField(default=dict)
 
     # This field is denormalized in the case of MessageResult
     project = models.ForeignKey("Project", related_name="+", on_delete=models.CASCADE)
 
     class Meta:
-        index_together = [("status", "name", "project")]
+        indexes = [
+            models.Index(fields=["status", "name", "project"]),
+        ]
 
     def is_success(self):
         return self.status == self.SUCCESS
@@ -86,7 +88,7 @@ class Result(models.Model):
         return self.status == self.RUNNING
 
     def save(self, *args, **kwargs):
-        self.last_update = datetime.datetime.utcnow()
+        self.last_update = timezone.now()
         old_result = Result.objects.filter(pk=self.pk).first()
         old_status = old_result.status if old_result else None
         old_entry = old_result.log_entry if old_result else None
@@ -198,8 +200,8 @@ class Project(models.Model):
         ),
     )
     maintainers = models.ManyToManyField(User, blank=True)
-    config = jsonfield.JSONField(default=dict)
-    properties = jsonfield.JSONField(default=dict)
+    config = JSONField(default=dict)
+    properties = JSONField(default=dict)
 
     def __str__(self):
         return self.name
@@ -580,8 +582,14 @@ class QueuedSeries(models.Model):
     name = models.CharField(max_length=1024, help_text="Name of the queue")
 
     class Meta:
-        unique_together = ("user", "name", "message")
-        index_together = [("user", "message")]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "name", "message"], name="queued_user_name_message"
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["user", "message"]),
+        ]
 
     def __str__(self):
         return (
@@ -650,10 +658,10 @@ class Message(models.Model):
     subject = HeaderFieldModel()
     stripped_subject = HeaderFieldModel(db_index=True)
     version = models.PositiveSmallIntegerField(default=0)
-    sender = jsonfield.JSONCharField(max_length=4096, db_index=True)
-    recipients = jsonfield.JSONField()
-    tags = jsonfield.JSONField(default=list)
-    prefixes = jsonfield.JSONField(blank=True)
+    sender = JSONField(default=list)
+    recipients = JSONField(default=list)
+    tags = JSONField(default=list)
+    prefixes = JSONField(default=list)
     is_complete = models.BooleanField(default=False)
     is_patch = models.BooleanField()
     is_merged = models.BooleanField(default=False, blank=True)
@@ -677,8 +685,8 @@ class Message(models.Model):
 
     objects = MessageManager()
 
-    maintainers = jsonfield.JSONField(blank=True, default=list)
-    properties = jsonfield.JSONField(default=dict)
+    maintainers = JSONField(default=list)
+    properties = JSONField(default=dict)
 
     def get_mbox_obj(self):
         if not hasattr(self, "_mbox_obj"):
@@ -971,12 +979,16 @@ class Message(models.Model):
         return self.project.name + "/" + self.subject
 
     class Meta:
-        unique_together = ("project", "message_id")
-        index_together = [
-            ("project", "topic", "last_reply_date"),
-            ("project", "topic", "date"),
-            ("topic", "last_reply_date"),
-            ("topic", "date"),
+        constraints = [
+            models.UniqueConstraint(
+                fields=["project", "message_id"], name="msg_project_message_id"
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["project", "topic", "last_reply_date"]),
+            models.Index(fields=["project", "topic", "date"]),
+            models.Index(fields=["topic", "last_reply_date"]),
+            models.Index(fields=["topic", "date"]),
         ]
 
 

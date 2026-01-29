@@ -476,7 +476,7 @@ class SearchEngine:
      - age:>2d
      - age:<1w
      - <1m
-     - \>1w
+     - >1w
 
     ---
 

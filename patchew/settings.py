@@ -21,9 +21,23 @@ https://docs.djangoproject.com/en/1.9/ref/settings/
 """
 
 import os
+import warnings
 
 # Build paths inside the project like this: os.path.join(BASE_DIR, ...)
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Suppress index_together deprecation warnings from old migrations.
+# The models use Meta.indexes, but historical migrations still reference
+# index_together which triggers warnings when Django builds migration state.
+from django.utils.deprecation import RemovedInDjango51Warning
+
+warnings.filterwarnings(
+    "ignore",
+    message=r"'index_together' is deprecated",
+    category=RemovedInDjango51Warning,
+)
 
 with open(os.path.join(BASE_DIR, "VERSION"), "r") as f:
     VERSION = f.read().strip()
@@ -51,7 +65,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "django.contrib.humanize",
-    "rest_auth",
+    "dj_rest_auth",
     "rest_framework",
     "rest_framework.authtoken",
 ]
@@ -192,8 +206,6 @@ LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
 
 USE_I18N = True
-
-USE_L10N = True
 
 USE_TZ = False
 

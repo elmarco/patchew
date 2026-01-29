@@ -8,7 +8,7 @@
 # This work is licensed under the MIT License.  Please see the LICENSE file or
 # http://opensource.org/licenses/MIT.
 
-from rest_auth.views import LoginView, LogoutView
+from dj_rest_auth.views import LoginView, LogoutView
 
 from django.urls import include, path, re_path
 from rest_framework.routers import DefaultRouter
