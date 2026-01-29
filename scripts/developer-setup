@@ -26,9 +26,7 @@ else
   . venv/bin/activate
   export PYTHONPATH=.
   run tar xf patchew-db-small.tar.xz
-  run pip install -r requirements.txt
-  run pip install black
-  run easy_install gunicorn
+  run pip install -e ".[dev]"
   run ./manage.py migrate --noinput
   run ./manage.py collectstatic --noinput
   echo

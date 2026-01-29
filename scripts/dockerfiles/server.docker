@@ -2,14 +2,15 @@ FROM quay.io/centos/centos:stream8
 EXPOSE 80
 RUN yum install -y epel-release
 RUN yum install -y git nginx xz findutils python3 python3-pip
-COPY requirements.txt /tmp/requirements.txt
+COPY pyproject.toml /tmp/pyproject.toml
 ENV PYTHONPATH .
 RUN /bin/bash -c "mkdir -p /opt/patchew && \
     cd /opt/patchew && \
+    cp /tmp/pyproject.toml . && \
     python3 -m venv ./venv && \
     . venv/bin/activate && \
     pip3 install --upgrade pip && \
-    pip3 install -r /tmp/requirements.txt"
+    pip3 install ."
 COPY . /tmp/patchew/
 # Be careful not to overwrite the venv we've just initialized
 RUN rm -rf /tmp/patchew/venv

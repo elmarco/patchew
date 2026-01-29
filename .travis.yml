@@ -4,7 +4,7 @@ python:
   - "3.7"
   - "3.8"
 # command to install dependencies
-install: "pip install -r requirements.txt"
+install: "pip install ."
 # command to run tests
 script:
   - export PYTHONPATH=$PWD && ./manage.py migrate && ./manage.py test tests
