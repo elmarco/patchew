@@ -22,7 +22,7 @@ dependencies = [
 dev = ["black"]
 
 [tool.setuptools.packages.find]
-include = ["api*", "mods*", "patchew*", "www*", "jsonfield*"]
+include = ["api*", "mods*", "patchew*", "www*"]
 
 [tool.black]
 target_version = ['py35']
