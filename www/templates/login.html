@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load socialaccount %}
 
 {% block header %}
 <link rel="stylesheet" href="/static/css/login.css?v=4">
@@ -29,6 +30,18 @@
                     {% endif %}
                     <button type="submit" class="btn btn-primary">Login</button>
                 </form>
+                {% get_providers as socialaccount_providers %}
+                {% if socialaccount_providers %}
+                <hr class="my-3">
+                <div class="text-center">
+                    <span class="text-muted">or</span>
+                </div>
+                {% for provider in socialaccount_providers %}
+                <a href="{% provider_login_url provider.id %}" class="btn btn-outline-secondary btn-block mt-2">
+                    Sign in with {{ provider.name }}
+                </a>
+                {% endfor %}
+                {% endif %}
             </div>
         </div>
     </div>

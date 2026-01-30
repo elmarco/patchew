@@ -8,7 +8,7 @@
 # This work is licensed under the MIT License.  Please see the LICENSE file or
 # http://opensource.org/licenses/MIT.
 
-from django.urls import path, re_path
+from django.urls import path, re_path, include
 from django.contrib.auth import views as auth_views
 from . import views
 from mod import dispatch_module_hook
@@ -17,6 +17,7 @@ urlpatterns = []
 dispatch_module_hook("www_url_hook", urlpatterns=urlpatterns)
 
 urlpatterns += [
+    path("accounts/", include("allauth.urls")),
     path(
         "login/",
         auth_views.LoginView.as_view(template_name="login.html"),

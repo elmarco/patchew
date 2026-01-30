@@ -9,6 +9,9 @@
 # http://opensource.org/licenses/MIT.
 
 from dj_rest_auth.views import LoginView, LogoutView
+from dj_rest_auth.registration.views import SocialLoginView
+from allauth.socialaccount.providers.google.views import GoogleOAuth2Adapter
+from allauth.socialaccount.providers.oauth2.client import OAuth2Client
 
 from django.urls import include, path, re_path
 from rest_framework.routers import DefaultRouter
@@ -57,6 +60,13 @@ schema_view = get_schema_view(
     title="API schema", permission_classes=[permissions.AllowAny]
 )
 
+
+class GoogleLogin(SocialLoginView):
+    adapter_class = GoogleOAuth2Adapter
+    callback_url = "postmessage"
+    client_class = OAuth2Client
+
+
 urlpatterns = _build_urls()
 dispatch_module_hook("api_url_hook", urlpatterns=urlpatterns)
 urlpatterns += [
@@ -66,6 +76,7 @@ urlpatterns += [
     ),
     path("v1/users/login/", LoginView.as_view(), name="rest_login"),
     path("v1/users/logout/", LogoutView.as_view(), name="rest_logout"),
+    path("v1/users/google/", GoogleLogin.as_view(), name="google_login"),
     path("v1/", include(router.urls)),
     path("v1/", include(projects_router.urls)),
     path("v1/", include(results_router.urls)),
