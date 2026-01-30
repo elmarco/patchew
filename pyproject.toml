@@ -1,12 +1,12 @@
 [project]
 name = "patchew"
 version = "1.0.0"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 dependencies = [
-    "Django>=4.2,<4.3",
+    "Django>=5.2,<5.3",
     "Pillow>=3.2.0",
     "Markdown>=3.0",
-    "django-debug-toolbar",
+    "django-debug-toolbar>=4.0",
     "gunicorn>=19",
     "djangorestframework>=3.14",
     "drf-nested-routers",
