@@ -8,6 +8,7 @@
 # This work is licensed under the MIT License.  Please see the LICENSE file or
 # http://opensource.org/licenses/MIT.
 
+import contextlib
 import logging
 import os
 import sys
@@ -151,21 +152,15 @@ class SubCommand:
         if self.tokens is None:
             self.load_api_tokens()
 
-        new_fn = TOKEN_FILENAME + ".new"
+        fd, tmp_path = tempfile.mkstemp(dir=os.path.dirname(TOKEN_FILENAME) or ".")
         try:
-            with open(new_fn, "w") as f:
+            with os.fdopen(fd, "w") as f:
                 for server, token in self.tokens.items():
                     print(server, token, file=f)
-        finally:
-            try:
-                os.rename(new_fn, TOKEN_FILENAME)
-                return
-            except IOError:
-                pass
-            try:
-                os.remove(new_fn)
-            except IOError:
-                pass
+            os.replace(tmp_path, TOKEN_FILENAME)
+        except OSError:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp_path)
 
     def rest_api_do(
         self,
@@ -791,7 +786,7 @@ class TesterCommand(SubCommand):
             finally:
                 if not no_clean_up:
                     shutil.rmtree(wd)
-            return True
+        return True
 
     def _check_singleton(self, name):
         lockfile = os.path.expanduser("~/.%s.lock" % name)
