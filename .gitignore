@@ -5,3 +5,8 @@ __pycache__
 /venv
 /patchew-db-small.tar.xz
 /scripts/playbooks/*.retry
+
+# Environment files with secrets - never commit these
+.env
+.env.local
+.env.*.local

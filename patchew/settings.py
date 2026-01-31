@@ -45,9 +45,6 @@ MODULE_DIR = os.path.join(BASE_DIR, "mods")
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/1.9/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = "@f-l5@70om7o(7rda^oxd$f#60g3jy#&m^p7z@vkf+&$*@%!^o"
-
 X_FRAME_OPTIONS = "SAMEORIGIN"
 
 ALLOWED_HOSTS = []
@@ -127,18 +124,19 @@ WSGI_APPLICATION = "patchew.wsgi.application"
 
 def env_detect():
     if "PATCHEW_DB_PORT_5432_TCP_ADDR" in os.environ:
-        # Docker deployment
+        # Docker/container deployment with PostgreSQL
+        # Database credentials are configurable via environment variables
         return (
             False,
             os.environ.get("PATCHEW_DATA_DIR"),
             {
                 "default": {
                     "ENGINE": "django.db.backends.postgresql",
-                    "NAME": "patchew",
-                    "USER": "patchew",
-                    "PASSWORD": "patchew",
+                    "NAME": os.environ.get("PATCHEW_DB_NAME", "patchew"),
+                    "USER": os.environ.get("PATCHEW_DB_USER", "patchew"),
+                    "PASSWORD": os.environ.get("PATCHEW_DB_PASSWORD", "patchew"),
                     "HOST": os.environ.get("PATCHEW_DB_PORT_5432_TCP_ADDR"),
-                    "PORT": "5432",
+                    "PORT": os.environ.get("PATCHEW_DB_PORT", "5432"),
                 }
             },
         )
@@ -162,6 +160,17 @@ def env_detect():
 
 
 DEBUG, DATA_DIR, DATABASES = env_detect()
+
+# SECURITY WARNING: keep the secret key used in production secret!
+# In production, set PATCHEW_SECRET_KEY environment variable.
+# Generate with: python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"
+_DEV_SECRET_KEY = "@f-l5@70om7o(7rda^oxd$f#60g3jy#&m^p7z@vkf+&$*@%!^o"
+SECRET_KEY = os.environ.get("PATCHEW_SECRET_KEY", _DEV_SECRET_KEY if DEBUG else None)
+if SECRET_KEY is None:
+    raise ValueError(
+        "PATCHEW_SECRET_KEY environment variable is required in production. "
+        "Generate one with: python -c \"from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())\""
+    )
 
 if DATABASES["default"]["ENGINE"] == "django.db.backends.postgresql":
     INSTALLED_APPS += ["django.contrib.postgres"]
