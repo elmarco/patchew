@@ -12,10 +12,24 @@
       prompt: "The podman network to use for the container (empty = none)"
       default: ""
       private: no
+    - name: db_name
+      prompt: "PostgreSQL database name"
+      default: "patchew"
+      private: no
+    - name: db_user
+      prompt: "PostgreSQL database user"
+      default: "patchew"
+      private: no
+    - name: db_password
+      prompt: "PostgreSQL database password"
+      default: "patchew"
+      private: yes
   vars:
     base_dir: "{{ container_dir }}/{{ instance_name }}"
     src_dir: "{{ base_dir }}/src"
     data_dir: "{{ base_dir }}/data"
+    # Pass DB credentials to container via environment
+    podman_run_args: "-e POSTGRES_USER={{ db_user }} -e POSTGRES_PASSWORD={{ db_password }} -e POSTGRES_DB={{ db_name }}"
   tasks:
     - name: Create data dir
       file:

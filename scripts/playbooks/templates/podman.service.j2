@@ -6,10 +6,17 @@ StartLimitIntervalSec=0
 
 [Service]
 Restart=always
+# Load environment variables from file (dash prefix = don't fail if missing)
+EnvironmentFile=-{{ data_dir }}/patchew.env
 ExecStartPre=-podman stop {{ instance_name }} ; -podman rm {{ instance_name }}
 ExecStart=podman run --privileged --name {{ instance_name }} \
     -v {{ data_dir }}:/data/patchew:rw \
     -e PATCHEW_DATA_DIR=/data/patchew \
+    -e PATCHEW_SECRET_KEY=${PATCHEW_SECRET_KEY} \
+    -e PATCHEW_DB_PORT_5432_TCP_ADDR=${PATCHEW_DB_PORT_5432_TCP_ADDR} \
+    -e PATCHEW_DB_NAME=${PATCHEW_DB_NAME} \
+    -e PATCHEW_DB_USER=${PATCHEW_DB_USER} \
+    -e PATCHEW_DB_PASSWORD=${PATCHEW_DB_PASSWORD} \
    {{ " --net " if podman_network else "" }}{{ podman_network }} {{ podman_run_args | default() }} \
     patchew:{{ instance_name }}
 ExecStop=podman stop -t 10 {{ instance_name }}

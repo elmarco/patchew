@@ -1,5 +1,7 @@
 FROM docker.io/postgres:16
 EXPOSE 5432
+# Default credentials - override with -e flags or environment file
+# Deploy with: podman run -e POSTGRES_PASSWORD=secure_password ...
 ENV POSTGRES_USER patchew
 ENV POSTGRES_PASSWORD patchew
 ENV POSTGRES_DB patchew
