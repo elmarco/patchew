@@ -16,6 +16,7 @@ from django.http import (
     Http404,
     HttpResponse,
     HttpResponseBadRequest,
+    HttpResponseForbidden,
 )
 from django.urls import reverse
 from django.utils.decorators import method_decorator
