@@ -22,7 +22,6 @@ from event import declare_event, register_handler
 from api.models import Message, Project, Result
 import api.rest
 from api.rest import PluginMethodField, SeriesSerializer, reverse_detail
-from api.views import APILoginRequiredView, prepare_series
 import schema
 from rest_framework import generics, serializers
 from rest_framework.fields import CharField, SerializerMethodField

@@ -19,7 +19,6 @@ from mod import PatchewModule, www_authenticated_op
 import datetime
 import time
 import math
-from api.views import APILoginRequiredView
 from api.models import Message, MessageResult, Project, ProjectResult, Result
 import api.rest
 from api.rest import PluginMethodField, TestPermission, reverse_detail
@@ -601,29 +600,6 @@ class GetTestViewMixin:
         return test_data
 
 
-class TestingGetView(APILoginRequiredView, GetTestViewMixin):
-    name = "testing-get"
-    allowed_groups = ["testers"]
-
-    def _generate_test_data(
-        self, project, repo, head, base, identity, result_uri, test
-    ):
-        r = {
-            "project": project,
-            "repo": repo,
-            "head": head,
-            "base": base,
-            "test": test,
-            "identity": identity,
-            "result_uri": result_uri,
-        }
-        return r
-
-    def handle(self, request, project, tester, capabilities):
-        po = Project.objects.get(name=project)
-        return self._do_testing_get(request, po, tester, capabilities)
-
-
 class TestSerializer(serializers.BaseSerializer):
     pass
 
@@ -656,58 +632,3 @@ class GetTestView(generics.GenericAPIView, GetTestViewMixin):
             return Response(test_data)
         else:
             return Response(status=204)
-
-
-class TestingReportView(APILoginRequiredView):
-    name = "testing-report"
-    allowed_groups = ["testers"]
-
-    def handle(
-        self,
-        request,
-        tester,
-        project,
-        test,
-        head,
-        base,
-        passed,
-        log,
-        identity,
-        is_timeout=False,
-    ):
-        _instance.add_test_report(
-            request,
-            project,
-            tester,
-            test,
-            head,
-            base,
-            identity,
-            passed,
-            log,
-            is_timeout,
-        )
-
-
-class TestingCapabilitiesView(APILoginRequiredView):
-    name = "testing-capabilities"
-    allowed_groups = ["testers"]
-
-    def handle(self, request, tester, project):
-        _instance.tester_check_in(project, tester or request.user.username)
-        po = Project.objects.filter(name=project).first()
-        if not po:
-            raise Http404("Project '%s' not found" % project)
-        probes = _instance.get_capability_probes(po)
-        return probes
-
-
-class UntestView(APILoginRequiredView):
-    name = "untest"
-    allowed_groups = ["testers"]
-
-    def handle(self, request, terms):
-        se = SearchEngine(terms, request.user)
-        q = se.search_series()
-        for s in q:
-            _instance.clear_and_start_testing(s)

@@ -19,20 +19,8 @@ from rest_framework_nested.routers import NestedDefaultRouter
 from rest_framework.schemas import get_schema_view
 from rest_framework import permissions
 
-from . import views
 from . import rest
 from mod import dispatch_module_hook
-
-
-def _build_urls(base=None, r=[]):
-    for cls in (base or views.APIView).__subclasses__():
-        if cls.name:
-            # API views should handle the authentication explicitly, disable
-            # csrf check to simplify client code
-            r.append(re_path("^" + cls.name + "/", cls.as_view()))
-        else:
-            _build_urls(cls, r)
-    return r
 
 
 router = DefaultRouter(trailing_slash=True)
@@ -67,7 +55,7 @@ class GoogleLogin(SocialLoginView):
     client_class = OAuth2Client
 
 
-urlpatterns = _build_urls()
+urlpatterns = []
 dispatch_module_hook("api_url_hook", urlpatterns=urlpatterns)
 urlpatterns += [
     re_path(
@@ -81,6 +69,4 @@ urlpatterns += [
     path("v1/", include(projects_router.urls)),
     path("v1/", include(results_router.urls)),
     path("v1/schema/", schema_view),
-    # Use the base class's handler by default
-    re_path(r".*", views.APIView.as_view()),
 ]
