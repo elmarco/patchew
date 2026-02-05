@@ -22,7 +22,6 @@ from rest_framework import permissions
 from . import rest
 from mod import dispatch_module_hook
 
-
 router = DefaultRouter(trailing_slash=True)
 router.include_format_suffixes = False
 router.register("users", rest.UsersViewSet)

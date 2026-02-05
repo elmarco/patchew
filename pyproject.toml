@@ -26,6 +26,6 @@ dev = ["black"]
 include = ["api*", "mods*", "patchew*", "www*"]
 
 [tool.black]
-target_version = ['py35']
+target_version = ['py310']
 exclude = '/(?:\.git/|\.tox/|venv/|api/migrations/\d{4}_(?!populate|fix|deblob))'
 include = '^/patchew-cli|\.py$'

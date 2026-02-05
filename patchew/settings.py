@@ -169,7 +169,7 @@ SECRET_KEY = os.environ.get("PATCHEW_SECRET_KEY", _DEV_SECRET_KEY if DEBUG else 
 if SECRET_KEY is None:
     raise ValueError(
         "PATCHEW_SECRET_KEY environment variable is required in production. "
-        "Generate one with: python -c \"from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())\""
+        'Generate one with: python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"'
     )
 
 if DATABASES["default"]["ENGINE"] == "django.db.backends.postgresql":
