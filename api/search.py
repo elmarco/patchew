@@ -8,27 +8,32 @@
 # This work is licensed under the MIT License.  Please see the LICENSE file or
 # http://opensource.org/licenses/MIT.
 
-from .models import Message, MessageResult, Project, Result, QueuedSeries
-from collections import namedtuple
-from functools import reduce
-import operator
-
-from django.db import connection
-from django.db.models import Q
-
-from django.contrib.postgres.search import SearchQuery, SearchVector, SearchVectorField
-from django.db.models import Lookup
-from django.db.models.fields import Field
+from __future__ import annotations
 
 import abc
+import operator
+from collections import namedtuple
+from functools import reduce
+from typing import TYPE_CHECKING, Any, Callable, Optional, Union
+
 import compynator.core
+from django.contrib.postgres.search import SearchQuery, SearchVector, SearchVectorField
+from django.db import connection
+from django.db.models import Lookup, Q
+from django.db.models.fields import Field
+
+from .models import Message, MessageResult, Project, QueuedSeries, Result
+
+if TYPE_CHECKING:
+    from django.contrib.auth.models import User
+    from django.db.models import QuerySet
 
 
 @Field.register_lookup
 class NotEqual(Lookup):
     lookup_name = "ne"
 
-    def as_sql(self, compiler, connection):
+    def as_sql(self, compiler: Any, connection: Any) -> tuple[str, list[Any]]:
         lhs, lhs_params = self.process_lhs(compiler, connection)
         rhs, rhs_params = self.process_rhs(compiler, connection)
         params = list(lhs_params) + list(rhs_params)
@@ -47,9 +52,15 @@ class NonNullSearchVector(SearchVector):
     arg_joiner = " || ' ' || "
     _output_field = SearchVectorField()
 
-    def as_sql(self, compiler, connection, function=None, template=None):
+    def as_sql(  # type: ignore[override]
+        self,
+        compiler: Any,
+        connection: Any,
+        function: Optional[str] = None,
+        template: Optional[str] = None,
+    ) -> tuple[str, list[Any]]:
         config_sql = None
-        config_params = []
+        config_params: list[Any] = []
         if template is None:
             if self.config:
                 config_sql, config_params = compiler.compile(self.config)
@@ -63,9 +74,9 @@ class NonNullSearchVector(SearchVector):
             template=template,
             config=config_sql,
         )
-        extra_params = []
-        if self.weight:
-            weight_sql, extra_params = compiler.compile(self.weight)
+        extra_params: list[Any] = []
+        if self.weight:  # type: ignore[attr-defined]
+            weight_sql, extra_params = compiler.compile(self.weight)  # type: ignore[attr-defined]
             sql = "setweight({}, {})".format(sql, weight_sql)
         return sql, list(config_params) + list(params) + list(extra_params)
 
@@ -80,20 +91,30 @@ class NonNullSearchVector(SearchVector):
 
 
 class SearchExpression(metaclass=abc.ABCMeta):
-    def get_project(self):
+    def get_project(self) -> Optional[str]:
         return None
 
-    def get_all_keywords(self):
+    def get_all_keywords(self) -> list[str]:
         return self.get_keywords()
 
-    def get_keywords(self):
+    def get_keywords(self) -> list[str]:
         return []
 
     @abc.abstractmethod
-    def get_query_no_keywords(self, user, keyword_map, keyword_final):
+    def get_query_no_keywords(
+        self,
+        user: User,
+        keyword_map: Callable[[str], Any],
+        keyword_final: Callable[[Any], Q],
+    ) -> Q:
         pass
 
-    def get_query(self, user, keyword_map, keyword_final):
+    def get_query(
+        self,
+        user: User,
+        keyword_map: Callable[[str], Any],
+        keyword_final: Callable[[Any], Q],
+    ) -> Q:
         # Combine the query returned by get_query_no_keywords()
         # with the keyword search for the result of get_keywords()
         query_no_kw = self.get_query_no_keywords(user, keyword_map, keyword_final)
@@ -103,82 +124,112 @@ class SearchExpression(metaclass=abc.ABCMeta):
         query_kw = reduce(operator.and_, map(keyword_map, self.get_keywords()))
         return query_no_kw & keyword_final(query_kw)
 
-    def __invert__(self):
+    def __invert__(self) -> SearchExpression:
         return SearchNot(self)
 
-    def __or__(self, rhs):
+    def __or__(self, rhs: SearchExpression) -> SearchExpression:
         if isinstance(rhs, SearchFalse):
             return self
         return SearchOr(self, rhs)
 
-    def __and__(self, rhs):
+    def __and__(self, rhs: SearchExpression) -> SearchExpression:
         if isinstance(rhs, SearchTrue):
             return self
         return SearchAnd(self, rhs)
 
 
 class SearchFalse(SearchExpression):
-    def get_query_no_keywords(self, user, keyword_map, keyword_final):
+    def get_query_no_keywords(
+        self,
+        user: User,
+        keyword_map: Callable[[str], Any],
+        keyword_final: Callable[[Any], Q],
+    ) -> Q:
         return Q(pk=None)
 
-    def __invert__(self):
+    def __invert__(self) -> SearchExpression:
         return SearchTrue()
 
-    def __or__(self, rhs):
+    def __or__(self, rhs: SearchExpression) -> SearchExpression:
         return rhs
 
 
 class SearchTrue(SearchExpression):
-    def get_query_no_keywords(self, user, keyword_map, keyword_final):
+    def get_query_no_keywords(
+        self,
+        user: User,
+        keyword_map: Callable[[str], Any],
+        keyword_final: Callable[[Any], Q],
+    ) -> Q:
         return Q()
 
-    def __invert__(self):
+    def __invert__(self) -> SearchExpression:
         return SearchFalse()
 
-    def __and__(self, rhs):
+    def __and__(self, rhs: SearchExpression) -> SearchExpression:
         return rhs
 
 
 class SearchNot(SearchExpression, namedtuple("SearchNot", ["op"])):
-    def get_all_keywords(self):
+    op: SearchExpression
+
+    def get_all_keywords(self) -> list[str]:
         return self.op.get_all_keywords()
 
-    def get_query_no_keywords(self, user, keyword_map, keyword_final):
+    def get_query_no_keywords(
+        self,
+        user: User,
+        keyword_map: Callable[[str], Any],
+        keyword_final: Callable[[Any], Q],
+    ) -> Q:
         return ~self.op.get_query(user, keyword_map, keyword_final)
 
-    def __invert__(self):
+    def __invert__(self) -> SearchExpression:
         return self.op
 
 
 class SearchBinary(SearchExpression, namedtuple("SearchBinary", ["left", "right"])):
-    def get_all_keywords(self):
+    left: SearchExpression
+    right: SearchExpression
+
+    def get_all_keywords(self) -> list[str]:
         return self.left.get_all_keywords() + self.right.get_all_keywords()
 
 
 class SearchAnd(SearchBinary):
-    def get_project(self):
+    def get_project(self) -> Optional[str]:
         return self.left.get_project() or self.right.get_project()
 
-    def get_keywords(self):
+    def get_keywords(self) -> list[str]:
         return self.left.get_keywords() + self.right.get_keywords()
 
-    def get_query_no_keywords(self, user, keyword_map, keyword_final):
+    def get_query_no_keywords(
+        self,
+        user: User,
+        keyword_map: Callable[[str], Any],
+        keyword_final: Callable[[Any], Q],
+    ) -> Q:
         return self.left.get_query_no_keywords(
             user, keyword_map, keyword_final
         ) & self.right.get_query_no_keywords(user, keyword_map, keyword_final)
 
 
 class SearchOr(SearchBinary):
-    def get_project(self):
+    def get_project(self) -> Optional[str]:
         candidate = self.left.get_project()
         if candidate:
             return candidate if self.right.get_project() == candidate else None
         return None
 
-    def get_keywords(self):
+    def get_keywords(self) -> list[str]:
         return []
 
-    def get_query_no_keywords(self, user, keyword_map, keyword_final):
+    def get_query_no_keywords(
+        self,
+        user: User,
+        keyword_map: Callable[[str], Any],
+        keyword_final: Callable[[Any], Q],
+    ) -> Q:
         # keywords from the left and right part cannot be combined in a
         # single query, so resolve them already
         return self.left.get_query(
@@ -187,32 +238,57 @@ class SearchOr(SearchBinary):
 
 
 class SearchTerm(SearchExpression, namedtuple("SearchTerm", ["project", "query"])):
-    def __invert__(self):
+    project: Optional[str]
+    query: Q
+
+    def __invert__(self) -> SearchExpression:
         return SearchTerm(project=None, query=~self.query)
 
-    def get_project(self):
+    def get_project(self) -> Optional[str]:
         return self.project
 
-    def get_query_no_keywords(self, user, keyword_map, keyword_final):
+    def get_query_no_keywords(
+        self,
+        user: User,
+        keyword_map: Callable[[str], Any],
+        keyword_final: Callable[[Any], Q],
+    ) -> Q:
         return self.query
 
 
 class SearchKeyword(SearchExpression, namedtuple("SearchKeyword", ["keyword"])):
-    def get_keywords(self):
+    keyword: str
+
+    def get_keywords(self) -> list[str]:
         return [self.keyword]
 
-    def get_query_no_keywords(self, user, keyword_map, keyword_final):
+    def get_query_no_keywords(
+        self,
+        user: User,
+        keyword_map: Callable[[str], Any],
+        keyword_final: Callable[[Any], Q],
+    ) -> Q:
         return Q()
 
 
 class SearchSubquery(SearchExpression, namedtuple("SearchQueue", ["model", "q"])):
-    def get_query_no_keywords(self, user, keyword_map, keyword_final):
+    def get_query_no_keywords(
+        self,
+        user: User,
+        keyword_map: Callable[[str], Any],
+        keyword_final: Callable[[Any], Q],
+    ) -> Q:
         message_ids = self.model.objects.filter(self.q).values("message_id")
         return Q(id__in=message_ids)
 
 
 class SearchQueue(SearchExpression, namedtuple("SearchQueue", ["queues", "username"])):
-    def get_query_no_keywords(self, user, keyword_map, keyword_final):
+    def get_query_no_keywords(
+        self,
+        user: User,
+        keyword_map: Callable[[str], Any],
+        keyword_final: Callable[[Any], Q],
+    ) -> Q:
         if self.username == "me":
             if not user.is_authenticated:
                 # Django hack to return an always false Q object
@@ -225,7 +301,12 @@ class SearchQueue(SearchExpression, namedtuple("SearchQueue", ["queues", "userna
 
 
 class SearchMaint(SearchExpression, namedtuple("SearchMaint", ["rhs"])):
-    def get_query_no_keywords(self, user, keyword_map, keyword_final):
+    def get_query_no_keywords(
+        self,
+        user: User,
+        keyword_map: Callable[[str], Any],
+        keyword_final: Callable[[Any], Q],
+    ) -> Q:
         if self.rhs == "me":
             if not user.is_authenticated:
                 # Django hack to return an always false Q object
@@ -421,7 +502,7 @@ def __parser(_Q):
     return ConjunctionTerms | EmptySearch
 
 
-def parse(s, the_parser=__parser(Q)):
+def parse(s: str, the_parser: Any = __parser(Q)) -> SearchExpression:
     results = the_parser(s)
     if not isinstance(results, compynator.core.Success):
         # raise Exception("invalid search terms at '" + s + "'")
@@ -430,7 +511,8 @@ def parse(s, the_parser=__parser(Q)):
     if result.remain:
         # raise Exception("invalid search terms at '" + result.remain + "'")
         return SearchFalse()
-    return result.value
+    expr: SearchExpression = result.value
+    return expr
 
 
 class SearchEngine:
@@ -605,19 +687,24 @@ class SearchEngine:
     an "AND" using parentheses.
     """
 
-    def __init__(self, terms, user):
-        self.q = reduce(operator.and_, map(lambda t: parse(t), terms), SearchTrue())
+    def __init__(self, terms: list[str], user: User) -> None:
+        self.q: SearchExpression = reduce(
+            operator.and_, map(lambda t: parse(t), terms), SearchTrue()
+        )
         self.user = user
 
-    def last_keywords(self):
+    def last_keywords(self) -> list[str]:
         return self.q.get_all_keywords()
 
-    def project(self):
+    def project(self) -> Optional[str]:
         return self.q.get_project()
 
-    def search_series(self, queryset=None):
+    def search_series(
+        self, queryset: Optional[QuerySet[Message]] = None
+    ) -> QuerySet[Message]:
         if queryset is None:
             queryset = Message.objects.series_heads()
+        assert queryset is not None
 
         if connection.vendor == "postgresql":
             have_keywords = len(self.q.get_all_keywords()) > 0
@@ -637,6 +724,6 @@ class SearchEngine:
 
         return queryset.filter(q)
 
-    def query_test_message(self, message):
+    def query_test_message(self, message: Message) -> Optional[Message]:
         queryset = Message.objects.filter(id=message.id)
         return self.search_series(queryset=queryset).first()
