@@ -423,7 +423,7 @@ class ProjectLogViewer(LogView):
         project = kwargs["project"]
         obj = Project.objects.filter(name=project).first()
         if not obj:
-            raise Http404("Project not found: " + series)
+            raise Http404("Project not found: " + project)
         return obj.results.filter(name=kwargs["name"]).first()
 
 
@@ -432,7 +432,7 @@ class SeriesLogViewer(LogView):
         project = kwargs["project"]
         po = Project.objects.filter(name=project).first()
         if not po:
-            raise Http404("Project not found: " + series)
+            raise Http404("Project not found: " + project)
         series = kwargs["message_id"]
         obj = Message.objects.find_series(series, project)
         if not obj:
