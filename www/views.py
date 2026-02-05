@@ -7,24 +7,32 @@
 #
 # This work is licensed under the MIT License.  Please see the LICENSE file or
 # http://opensource.org/licenses/MIT.
-import urllib
 
-from django.shortcuts import render
-from django.http import HttpResponse, Http404
+from __future__ import annotations
+
+import subprocess
+import urllib.parse
+from typing import TYPE_CHECKING, Any, Optional, Union
+
+from django.conf import settings
 from django.db.models import Exists, F, OuterRef
+from django.http import Http404, HttpRequest, HttpResponse
+from django.shortcuts import render
 from django.urls import reverse
 from django.utils.html import format_html
-from django.conf import settings
-from api.models import Project, Message
+
 import api
+from api.models import Message, Project
 from mod import dispatch_module_hook
 from patchew.logviewer import LogView
-import subprocess
 
-PAGE_SIZE = 50
+if TYPE_CHECKING:
+    from django.db.models import QuerySet
+
+PAGE_SIZE: int = 50
 
 
-def try_get_git_head():
+def try_get_git_head() -> str:
     try:
         return (
             "-"
@@ -34,13 +42,15 @@ def try_get_git_head():
         return ""
 
 
-def render_page(request, template_name, **data):
+def render_page(request: HttpRequest, template_name: str, **data: Any) -> HttpResponse:
     data["patchew_version"] = settings.VERSION + try_get_git_head()
     dispatch_module_hook("render_page_hook", request=request, context_data=data)
     return render(request, template_name, context=data)
 
 
-def prepare_message(request, project, m, for_message_view):
+def prepare_message(
+    request: HttpRequest, project: Project, m: Message, for_message_view: bool
+) -> Message:
     name, addr = m.sender
     m.sender_full_name = "%s <%s>" % (name, addr)
     m.sender_display_name = name or addr
@@ -80,7 +90,9 @@ def prepare_message(request, project, m, for_message_view):
     return m
 
 
-def prepare_patches(request, m, max_depth=None):
+def prepare_patches(
+    request: HttpRequest, m: Message, max_depth: Optional[int] = None
+) -> list[Message]:
     if m.total_patches == 1:
         return []
     replies = m.get_replies().filter(is_patch=True)
@@ -92,17 +104,19 @@ def prepare_patches(request, m, max_depth=None):
     return [prepare_message(request, project, x, True) for x in replies]
 
 
-def prepare_series(request, s, skip_patches=False):
-    r = []
+def prepare_series(
+    request: HttpRequest, s: Message, skip_patches: bool = False
+) -> list[Message]:
+    r: list[Message] = []
     project = s.project
 
-    def add_msg_recurse(m, skip_patches, depth=0):
+    def add_msg_recurse(m: Message, skip_patches: bool, depth: int = 0) -> None:
         a = prepare_message(request, project, m, True)
-        a.indent_level = min(depth, 4)
+        a.indent_level = min(depth, 4)  # type: ignore[attr-defined]
         r.append(a)
         replies = m.get_replies()
         non_patches = [x for x in replies if not x.is_patch]
-        patches = []
+        patches: list[Message] = []
         if not skip_patches:
             patches = [x for x in replies if x.is_patch]
         for x in non_patches + patches:
@@ -112,8 +126,8 @@ def prepare_series(request, s, skip_patches=False):
     return r
 
 
-def prepare_results(request, obj):
-    rendered_results = []
+def prepare_results(request: HttpRequest, obj: Any) -> list[Any]:
+    rendered_results: list[Any] = []
     for result in obj.results.all():
         html = result.render()
         if html is None:
@@ -123,21 +137,23 @@ def prepare_results(request, obj):
     return rendered_results
 
 
-def prepare_series_list(request, sl):
+def prepare_series_list(request: HttpRequest, sl: QuerySet[Message]) -> list[Message]:
     return [prepare_message(request, s.project, s, False) for s in sl]
 
 
-def prepare_projects():
+def prepare_projects() -> QuerySet[Project]:
     return api.models.Project.objects.filter(parent_project=None).order_by(
         "-display_order", "name"
     )
 
 
-def view_project_list(request):
+def view_project_list(request: HttpRequest) -> HttpResponse:
     return render_page(request, "project-list.html", projects=prepare_projects())
 
 
-def gen_page_links(query, cur_page, pagesize, extra_params):
+def gen_page_links(
+    query: QuerySet[Any], cur_page: int, pagesize: int, extra_params: str
+) -> list[dict[str, str]]:
     # stop a little after the current page
     limit = max(cur_page + 3, 10)
 
@@ -147,7 +163,7 @@ def gen_page_links(query, cur_page, pagesize, extra_params):
     max_page = int((total + pagesize - 1) / pagesize)
     start = 10 if max_page <= 10 else 3
 
-    ret = []
+    ret: list[dict[str, str]] = []
     ddd = False
     i = 1
     offset = 1
@@ -156,7 +172,11 @@ def gen_page_links(query, cur_page, pagesize, extra_params):
             offset > pagesize * limit
         ):
             if not ddd:
-                result = {"title": "...", "class": "disabled", "url": ""}
+                result: dict[str, str] = {
+                    "title": "...",
+                    "class": "disabled",
+                    "url": "",
+                }
                 ret.append(result)
             ddd = True
         else:
@@ -172,16 +192,18 @@ def gen_page_links(query, cur_page, pagesize, extra_params):
     return ret
 
 
-def get_page_from_request(request):
+def get_page_from_request(request: HttpRequest) -> int:
     try:
         return int(request.GET["page"])
     except Exception:
         return 1
 
 
-def prepare_navigate_list(cur, *path):
+def prepare_navigate_list(
+    cur: str, *path: tuple[str, dict[str, str], str]
+) -> list[dict[str, str]]:
     """each path is (view_name, kwargs, title)"""
-    r = [{"url": reverse("project_list"), "title": "Patchew"}]
+    r: list[dict[str, str]] = [{"url": reverse("project_list"), "title": "Patchew"}]
     for it in path:
         r.append({"url": reverse(it[0], kwargs=it[1]), "title": it[2]})
     r.append({"title": cur, "url": "", "class": "active"})
@@ -189,20 +211,20 @@ def prepare_navigate_list(cur, *path):
 
 
 def render_series_list_page(
-    request,
-    base_query,
-    search=None,
-    project=None,
-    title="Search results",
-    link_icon=None,
-    link_url=None,
-    link_text=None,
-    keywords=[],
-    is_search=False,
-    button_url=None,
-    button_data=None,
-    button_text=None,
-):
+    request: HttpRequest,
+    base_query: QuerySet[Message],
+    search: Optional[str] = None,
+    project: Optional[str] = None,
+    title: str = "Search results",
+    link_icon: Optional[str] = None,
+    link_url: Optional[str] = None,
+    link_text: Optional[str] = None,
+    keywords: Optional[list[str]] = None,
+    is_search: bool = False,
+    button_url: Optional[str] = None,
+    button_data: Optional[dict[str, str]] = None,
+    button_text: Optional[str] = None,
+) -> HttpResponse:
     sort = request.GET.get("sort")
     cur_page = get_page_from_request(request)
     start = (cur_page - 1) * PAGE_SIZE
@@ -220,7 +242,7 @@ def render_series_list_page(
             nav_path = prepare_navigate_list(cur)
     else:
         search = "project:%s" % project
-        nav_path = prepare_navigate_list(project)
+        nav_path = prepare_navigate_list(project or "")
     page_links = gen_page_links(base_query, cur_page, PAGE_SIZE, params)
 
     if sort == "replied":
@@ -257,8 +279,8 @@ def render_series_list_page(
     )
 
 
-def view_search_help(request):
-    from markdown import markdown
+def view_search_help(request: HttpRequest) -> HttpResponse:
+    from markdown import markdown  # type: ignore[import-untyped]
 
     nav_path = prepare_navigate_list("Search help")
     return render_page(
@@ -269,7 +291,7 @@ def view_search_help(request):
     )
 
 
-def view_project_detail(request, project):
+def view_project_detail(request: HttpRequest, project: str) -> HttpResponse:
     po = api.models.Project.objects.filter(name=project).first()
     if not po:
         raise Http404("Project not found")
@@ -290,7 +312,7 @@ def view_project_detail(request, project):
     )
 
 
-def view_search(request):
+def view_search(request: HttpRequest) -> HttpResponse:
     from api.search import SearchEngine
 
     search = request.GET.get("q", "").strip()
@@ -306,7 +328,7 @@ def view_search(request):
     )
 
 
-def view_series_list(request, project):
+def view_series_list(request: HttpRequest, project: str) -> HttpResponse:
     prj = api.models.Project.objects.filter(name=project).first()
     if not prj:
         raise Http404("Project not found")
@@ -322,7 +344,7 @@ def view_series_list(request, project):
     )
 
 
-def view_mbox(request, project, message_id):
+def view_mbox(request: HttpRequest, project: str, message_id: str) -> HttpResponse:
     s = api.models.Message.objects.find_message(message_id, project)
     if not s:
         raise Http404("Series not found")
@@ -332,7 +354,9 @@ def view_mbox(request, project, message_id):
     return HttpResponse(mbox, content_type="text/plain")
 
 
-def view_series_detail(request, project, message_id):
+def view_series_detail(
+    request: HttpRequest, project: str, message_id: str
+) -> HttpResponse:
     s = api.models.Message.objects.find_series(message_id, project)
     if not s:
         raise Http404("Series not found")
@@ -374,7 +398,9 @@ def view_series_detail(request, project, message_id):
     )
 
 
-def view_series_message(request, project, thread_id, message_id):
+def view_series_message(
+    request: HttpRequest, project: str, thread_id: str, message_id: str
+) -> HttpResponse:
     s = api.models.Message.objects.find_series(thread_id, project)
     if not s:
         raise Http404("Series not found")
@@ -419,7 +445,9 @@ def view_series_message(request, project, thread_id, message_id):
 
 
 class ProjectLogViewer(LogView):
-    def get_result(self, request, **kwargs):
+    def get_result(  # type: ignore[override]
+        self, request: HttpRequest, **kwargs: Any
+    ) -> Optional[Any]:
         project = kwargs["project"]
         obj = Project.objects.filter(name=project).first()
         if not obj:
@@ -428,7 +456,9 @@ class ProjectLogViewer(LogView):
 
 
 class SeriesLogViewer(LogView):
-    def get_result(self, request, **kwargs):
+    def get_result(  # type: ignore[override]
+        self, request: HttpRequest, **kwargs: Any
+    ) -> Optional[Any]:
         project = kwargs["project"]
         po = Project.objects.filter(name=project).first()
         if not po:
