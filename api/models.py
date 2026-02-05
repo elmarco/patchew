@@ -534,7 +534,7 @@ class MessageManager(models.Manager):
         m = MboxMessage(mbox)
         msgid = m.get_message_id()
         if project_name:
-            projects = [Project.object.get(name=project_name)]
+            projects = [Project.objects.get(name=project_name)]
         else:
             projects = find_message_projects(m)
         stripped_subject = m.get_subject(strip_tags=True)
