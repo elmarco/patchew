@@ -57,6 +57,6 @@ class MapSchema(Schema):
 class ArraySchema(Schema):
     """A fixed array of items"""
 
-    def __init__(self, name, title=None, desc=None, required=False, members=[]):
+    def __init__(self, name, title=None, desc=None, required=False, members=None):
         super().__init__(name, title, desc, required)
-        self.members = members
+        self.members = members if members is not None else []
