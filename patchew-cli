@@ -387,7 +387,7 @@ class ProjectCommand(SubCommand):
         args = parser.parse_args(argv)
         r = self.rest_api_do(url_cmd="projects", request_method="get")
         if args.raw:
-            print(json.dumps(r, indent=2, separators=",:"))
+            print(json.dumps(r, indent=2, separators=(",", ":")))
             return 0
         for p in r["results"]:
             print(p["name"])
@@ -579,7 +579,7 @@ class SearchCommand(SubCommand):
             if not r:
                 return 0
             if args.raw:
-                print(json.dumps(r["results"], indent=2, separators=",:"))
+                print(json.dumps(r["results"], indent=2, separators=(",", ":")))
                 break
             else:
                 for x in r["results"]:
