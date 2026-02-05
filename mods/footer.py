@@ -8,6 +8,12 @@
 # This work is licensed under the MIT License.  Please see the LICENSE file or
 # http://opensource.org/licenses/MIT.
 
+from __future__ import annotations
+
+from typing import Any
+
+from django.http import HttpRequest
+
 from mod import PatchewModule
 
 _default_config = """
@@ -32,6 +38,8 @@ class FooterModule(PatchewModule):
     name = "footer"
     default_config = _default_config
 
-    def render_page_hook(self, request, context_data):
+    def render_page_hook(
+        self, request: HttpRequest, context_data: dict[str, Any]
+    ) -> None:
         context_data.setdefault("footer", "")
         context_data["footer"] += self.get_config_raw()

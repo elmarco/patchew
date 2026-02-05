@@ -8,28 +8,36 @@
 # This work is licensed under the MIT License.  Please see the LICENSE file or
 # http://opensource.org/licenses/MIT.
 
-from django.urls import re_path
-from django.http import HttpResponseForbidden, Http404, HttpResponseRedirect
+from __future__ import annotations
+
+import datetime
+import math
+import time
+from typing import TYPE_CHECKING, Any, Iterator, Optional, Union
+
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q
-from django.urls import reverse
-from django.utils.html import format_html
+from django.http import Http404, HttpRequest, HttpResponseRedirect
+from django.urls import re_path, reverse
 from django.utils.decorators import method_decorator
-from mod import PatchewModule, www_authenticated_op
-import datetime
-import time
-import math
-from api.models import Message, MessageResult, Project, ProjectResult, Result
-import api.rest
-from api.rest import PluginMethodField, TestPermission, reverse_detail
-from api.search import SearchEngine
-from event import emit_event, declare_event, register_handler
-import schema
-from rest_framework import serializers, generics
-from rest_framework.fields import CharField, BooleanField
+from django.utils.html import format_html
+from rest_framework import generics, serializers
+from rest_framework.fields import BooleanField, CharField
 from rest_framework.response import Response
 
-_instance = None
+import api.rest
+import schema
+from api.models import Message, MessageResult, Project, ProjectResult, Result
+from api.rest import PluginMethodField, TestPermission, reverse_detail
+from api.search import SearchEngine
+from event import declare_event, emit_event, register_handler
+from mod import PatchewModule, www_authenticated_op
+
+if TYPE_CHECKING:
+    from django.contrib.auth.models import User
+    from django.db.models import QuerySet
+
+_instance: Optional[TestingModule] = None
 
 TESTING_SCRIPT_DEFAULT = """#!/bin/bash
 # Testing script will be invoked under the git checkout with
@@ -108,9 +116,9 @@ class TestingModule(PatchewModule):
         ],
     )
 
-    def __init__(self):
+    def __init__(self) -> None:
         global _instance
-        assert _instance == None
+        assert _instance is None
         _instance = self
         declare_event(
             "TestingReport",
@@ -128,21 +136,25 @@ class TestingModule(PatchewModule):
         register_handler("SetProjectConfig", self.on_set_config)
         register_handler("ResultUpdate", self.on_result_update)
 
-    def on_set_property(self, evt, obj, name, value, old_value):
+    def on_set_property(
+        self, evt: str, obj: Any, name: str, value: Any, old_value: Any
+    ) -> None:
         if isinstance(obj, Project) and name == "git.head" and old_value != value:
             self.clear_and_start_testing(obj)
 
-    def on_set_config(self, evt, obj):
+    def on_set_config(self, evt: str, obj: Project) -> None:
         self.project_recalc_pending_tests(obj)
 
-    def get_msg_base_tags(self, msg):
+    def get_msg_base_tags(self, msg: Message) -> list[str]:
         return [t for t in msg.tags if t.lower().startswith("based-on:")]
 
-    def on_result_update(self, evt, obj, old_status, result):
+    def on_result_update(
+        self, evt: str, obj: Union[Message, Project], old_status: str, result: Result
+    ) -> None:
         if result.name.startswith("testing.") and result.status != old_status:
             if "tester" in result.data:
                 po = obj if isinstance(obj, Project) else obj.project
-                _instance.tester_check_in(po, result.data["tester"])
+                _instance.tester_check_in(po, result.data["tester"])  # type: ignore[union-attr]
             if not self.get_testing_results(
                 obj, status__in=(Result.PENDING, Result.RUNNING)
             ).exists():
@@ -174,40 +186,45 @@ class TestingModule(PatchewModule):
             if tested_base is None or tested_base != self.get_msg_base_tags(obj):
                 self.clear_and_start_testing(obj)
 
-    def filter_testing_results(self, queryset, *args, **kwargs):
+    def filter_testing_results(
+        self, queryset: Any, *args: Any, **kwargs: Any
+    ) -> QuerySet[Result]:
         return queryset.filter(name__startswith="testing.", *args, **kwargs)
 
-    def get_testing_results(self, obj, *args, **kwargs):
+    def get_testing_results(
+        self, obj: Union[Message, Project], *args: Any, **kwargs: Any
+    ) -> QuerySet[Result]:
         return self.filter_testing_results(obj.results, *args, **kwargs)
 
-    def get_testing_result(self, obj, name):
+    def get_testing_result(self, obj: Union[Message, Project], name: str) -> Result:
         try:
             return obj.results.get(name="testing." + name)
         except:
             raise Http404("Test doesn't exist")
 
-    def get_test_name(self, result):
+    def get_test_name(self, result: Result) -> str:
         return result.name[len("testing.") :]
 
-    def recalc_pending_tests(self, obj):
+    def recalc_pending_tests(self, obj: Union[Message, Project]) -> None:
         test_dict = self.get_tests(obj)
         all_tests = set((k for k, v in test_dict.items() if v.get("enabled", False)))
         for r in self.get_testing_results(obj, status=Result.PENDING):
             r.delete()
+        done_tests: list[str] = []
         if len(all_tests):
             done_tests = [self.get_test_name(r) for r in self.get_testing_results(obj)]
             for tn in all_tests:
-                if not tn in done_tests:
+                if tn not in done_tests:
                     obj.create_result(
                         name="testing." + tn, status=Result.PENDING
                     ).save()
         if isinstance(obj, Message):
-            is_tested = len(all_tests) and len(done_tests) == len(all_tests)
+            is_tested = bool(len(all_tests) and len(done_tests) == len(all_tests))
             if is_tested != obj.is_tested:
                 obj.is_tested = is_tested
                 obj.save()
 
-    def project_recalc_pending_tests(self, project):
+    def project_recalc_pending_tests(self, project: Project) -> None:
         self.recalc_pending_tests(project)
 
         # Only operate on messages for which testing has not completed yet.
@@ -218,7 +235,9 @@ class TestingModule(PatchewModule):
         for obj in messages:
             self.recalc_pending_tests(obj)
 
-    def clear_and_start_testing(self, obj, test=""):
+    def clear_and_start_testing(
+        self, obj: Union[Message, Project], test: str = ""
+    ) -> None:
         obj.set_property("testing.tested-head", None)
         if isinstance(obj, Message):
             obj.is_tested = False
@@ -233,7 +252,9 @@ class TestingModule(PatchewModule):
         self.recalc_pending_tests(obj)
 
     @method_decorator(www_authenticated_op)
-    def www_view_project_testing_reset(self, request, project):
+    def www_view_project_testing_reset(
+        self, request: HttpRequest, project: str
+    ) -> None:
         obj = Project.objects.filter(name=project).first()
         if not obj:
             raise Http404("Not found: " + project)
@@ -242,7 +263,9 @@ class TestingModule(PatchewModule):
         self.clear_and_start_testing(obj, request.POST.get("test", ""))
 
     @method_decorator(www_authenticated_op)
-    def www_view_series_testing_reset(self, request, project, series):
+    def www_view_series_testing_reset(
+        self, request: HttpRequest, project: str, series: str
+    ) -> None:
         po = Project.objects.filter(name=project).first()
         if not po:
             raise Http404("Not found: " + project)
@@ -253,7 +276,9 @@ class TestingModule(PatchewModule):
             raise Http404("Not found: " + series)
         self.clear_and_start_testing(obj, request.POST.get("test", ""))
 
-    def www_view_badge(self, request, project, ext):
+    def www_view_badge(
+        self, request: HttpRequest, project: str, ext: str
+    ) -> HttpResponseRedirect:
         po = Project.objects.filter(name=project).first()
         if not po:
             raise Http404("Not found: " + project)
@@ -266,7 +291,7 @@ class TestingModule(PatchewModule):
                 "https://img.shields.io/badge/patchew-passing-success." + ext
             )
 
-    def www_url_hook(self, urlpatterns):
+    def www_url_hook(self, urlpatterns: list[Any]) -> None:
         urlpatterns.append(
             re_path(
                 r"^(?P<project>[^/]*)/testing-reset/",
@@ -289,7 +314,7 @@ class TestingModule(PatchewModule):
             )
         )
 
-    def api_url_hook(self, urlpatterns):
+    def api_url_hook(self, urlpatterns: list[Any]) -> None:
         urlpatterns.append(
             re_path(
                 r"^v1/projects/(?P<pk>[^/]*)/get-test/$",
@@ -300,27 +325,28 @@ class TestingModule(PatchewModule):
 
     def add_test_report(
         self,
-        request,
-        project,
-        tester,
-        test,
-        head,
-        base,
-        identity,
-        passed,
-        log,
-        is_timeout,
-    ):
+        request: HttpRequest,
+        project: str,
+        tester: str,
+        test: str,
+        head: str,
+        base: Optional[str],
+        identity: dict[str, Any],
+        passed: bool,
+        log: str,
+        is_timeout: bool,
+    ) -> None:
         # Find a project or series depending on the test type and assign it to obj
+        obj: Union[Message, Project]
         if identity["type"] == "project":
             obj = Project.objects.get(name=project)
             project = obj.name
         elif identity["type"] == "series":
             message_id = identity["message-id"]
-            obj = Message.objects.find_series(message_id, project)
+            obj = Message.objects.find_series(message_id, project)  # type: ignore[assignment]
             if not obj:
                 raise Exception("Series doesn't exist")
-            project = obj.project.name
+            project = obj.project.name  # type: ignore[union-attr]
         user = request.user
 
         r = self.get_testing_result(obj, test)
@@ -349,12 +375,12 @@ class TestingModule(PatchewModule):
             is_timeout=is_timeout,
         )
 
-    def get_tests(self, obj):
+    def get_tests(self, obj: Union[Message, Project]) -> dict[str, Any]:
         if isinstance(obj, Message):
             obj = obj.project
         return self.get_project_config(obj).get("tests", {})
 
-    def _build_reset_ops(self, obj):
+    def _build_reset_ops(self, obj: Union[Message, Project]) -> list[dict[str, Any]]:
         if isinstance(obj, Message):
             url = reverse(
                 "series-testing-reset",
@@ -363,7 +389,7 @@ class TestingModule(PatchewModule):
         else:
             assert isinstance(obj, Project)
             url = reverse("project-testing-reset", kwargs={"project": obj.name})
-        ret = [
+        ret: list[dict[str, Any]] = [
             {
                 "url": url,
                 "title": "Reset all testing states",
@@ -384,7 +410,9 @@ class TestingModule(PatchewModule):
             )
         return ret
 
-    def prepare_message_hook(self, request, message, for_message_view):
+    def prepare_message_hook(
+        self, request: HttpRequest, message: Message, for_message_view: bool
+    ) -> None:
         if not message.is_series_head:
             return
         # results are prefetched, so do not use get_testing_results
@@ -433,7 +461,7 @@ class TestingModule(PatchewModule):
                 }
             )
 
-    def render_result(self, result):
+    def render_result(self, result: Result) -> Optional[str]:
         if not result.is_completed():
             return None
         pn = result.name
@@ -449,8 +477,8 @@ class TestingModule(PatchewModule):
             passed_str,
         )
 
-    def check_active_testers(self, project):
-        at = []
+    def check_active_testers(self, project: Project) -> None:
+        at: list[str] = []
         for tn, v in project.get_property("testing.check_in", {}).items():
             age = time.time() - v
             if age > 10 * 60:
@@ -462,7 +490,7 @@ class TestingModule(PatchewModule):
             {"icon": "fa-sync fa-spin", "html": "Active testers: " + ", ".join(at)}
         )
 
-    def prepare_project_hook(self, request, project):
+    def prepare_project_hook(self, request: HttpRequest, project: Project) -> None:
         if not project.maintained_by(request.user):
             return
         project.extra_info.append(
@@ -480,17 +508,21 @@ class TestingModule(PatchewModule):
         ):
             project.extra_ops += self._build_reset_ops(project)
 
-    def get_capability_probes(self, project):
+    def get_capability_probes(self, project: Project) -> dict[str, str]:
         props = self.get_project_config(project).get("requirements", {})
         return {k: v["script"] for k, v in props.items()}
 
-    def get_testing_probes(self, project, request, format):
+    def get_testing_probes(
+        self, project: Project, request: HttpRequest, format: Optional[str]
+    ) -> dict[str, str]:
         return self.get_capability_probes(project)
 
-    def rest_project_fields_hook(self, request, fields):
+    def rest_project_fields_hook(
+        self, request: HttpRequest, fields: dict[str, Any]
+    ) -> None:
         fields["testing_probes"] = PluginMethodField(obj=self)
 
-    def tester_check_in(self, project, tester):
+    def tester_check_in(self, project: Union[str, Project], tester: str) -> None:
         assert project
         assert tester
         po = Project.objects.filter(name=project).first()
@@ -500,10 +532,16 @@ class TestingModule(PatchewModule):
 
 
 class GetTestViewMixin:
-    def _generate_series_test_data(self, request, s, result, test):
-        gr = s.git_result
+    def _generate_series_test_data(
+        self,
+        request: HttpRequest,
+        s: Message,
+        result: Result,
+        test: dict[str, Any],
+    ) -> dict[str, Any]:
+        gr = s.git_result  # type: ignore[attr-defined]
         assert gr.is_success()
-        return self._generate_test_data(
+        return self._generate_test_data(  # type: ignore[attr-defined]
             project=s.project.name,
             repo=gr.data["repo"],
             head=gr.data["tag"],
@@ -518,9 +556,16 @@ class GetTestViewMixin:
         )
 
     def _generate_project_test_data(
-        self, request, project, repo, head, base, result, test
-    ):
-        return self._generate_test_data(
+        self,
+        request: HttpRequest,
+        project: str,
+        repo: str,
+        head: str,
+        base: Optional[str],
+        result: Result,
+        test: dict[str, Any],
+    ) -> dict[str, Any]:
+        return self._generate_test_data(  # type: ignore[attr-defined]
             project=project,
             repo=repo,
             head=head,
@@ -530,18 +575,25 @@ class GetTestViewMixin:
             test=test,
         )
 
-    def _find_applicable_test(self, queryset, user, po, tester, capabilities):
+    def _find_applicable_test(
+        self,
+        queryset: QuerySet[Any],
+        user: User,
+        po: Project,
+        tester: str,
+        capabilities: list[str],
+    ) -> Iterator[tuple[Result, dict[str, Any]]]:
         # Prefer non-running tests, or tests that started the earliest
         one_hour_ago = datetime.datetime.now() - datetime.timedelta(0, 3600)
         where = Q(status=Result.PENDING)
         where = where | Q(status=Result.RUNNING, last_update__lt=one_hour_ago)
         where = where & Q(name__startswith="testing.")
         q = queryset.filter(where).order_by("status", "last_update")
-        tests = _instance.get_tests(po)
+        tests = _instance.get_tests(po)  # type: ignore[union-attr]
         for r in q:
-            if isinstance(r, MessageResult) and not r.message.git_result.is_success():
+            if isinstance(r, MessageResult) and not r.message.git_result.is_success():  # type: ignore[attr-defined]
                 continue
-            tn = _instance.get_test_name(r)
+            tn = _instance.get_test_name(r)  # type: ignore[union-attr]
             t = tests.get(tn, None)
             # Shouldn't happen, but let's protect against it
             if not t:
@@ -554,7 +606,9 @@ class GetTestViewMixin:
                 t["name"] = tn
                 yield r, t
 
-    def _find_project_test(self, request, po, tester, capabilities):
+    def _find_project_test(
+        self, request: HttpRequest, po: Project, tester: str, capabilities: list[str]
+    ) -> Optional[tuple[Result, Project, dict[str, Any]]]:
         head = po.get_property("git.head")
         repo = po.git
         tested = po.get_property("testing.tested-head")
@@ -562,7 +616,7 @@ class GetTestViewMixin:
             return None
         candidates = self._find_applicable_test(
             ProjectResult.objects.filter(project=po),
-            request.user,
+            request.user,  # type: ignore[arg-type]
             po,
             tester,
             capabilities,
@@ -574,26 +628,34 @@ class GetTestViewMixin:
             return r, po, td
         return None
 
-    def _find_series_test(self, request, po, tester, capabilities):
+    def _find_series_test(
+        self, request: HttpRequest, po: Project, tester: str, capabilities: list[str]
+    ) -> Optional[tuple[Result, Message, dict[str, Any]]]:
         candidates = self._find_applicable_test(
             MessageResult.objects.filter(message__project=po),
-            request.user,
+            request.user,  # type: ignore[arg-type]
             po,
             tester,
             capabilities,
         )
         for r, test in candidates:
-            s = r.message
+            s = r.message  # type: ignore[attr-defined]
             td = self._generate_series_test_data(request, s, r, test)
             return r, s, td
         return None
 
-    def _do_testing_get(self, request, po, tester, capabilities):
+    def _do_testing_get(
+        self,
+        request: HttpRequest,
+        po: Project,
+        tester: str,
+        capabilities: list[str],
+    ) -> Optional[dict[str, Any]]:
         # Try project head test first
-        _instance.tester_check_in(po.name, tester or request.user.username)
+        _instance.tester_check_in(po.name, tester or request.user.username)  # type: ignore[union-attr]
         candidate = self._find_project_test(request, po, tester, capabilities)
         if not candidate:
-            candidate = self._find_series_test(request, po, tester, capabilities)
+            candidate = self._find_series_test(request, po, tester, capabilities)  # type: ignore[assignment]
         if not candidate:
             return None
         r, obj, test_data = candidate
@@ -606,14 +668,21 @@ class TestSerializer(serializers.BaseSerializer):
     pass
 
 
-class GetTestView(generics.GenericAPIView, GetTestViewMixin):
+class GetTestView(generics.GenericAPIView, GetTestViewMixin):  # type: ignore[misc]
     queryset = Project.objects.all()
     permission_classes = (TestPermission,)
     serializer_class = TestSerializer
 
     def _generate_test_data(
-        self, project, repo, head, base, identity, result_uri, test
-    ):
+        self,
+        project: str,
+        repo: str,
+        head: str,
+        base: Optional[str],
+        identity: dict[str, Any],
+        result_uri: str,
+        test: dict[str, Any],
+    ) -> dict[str, Any]:
         r = {
             "repo": repo,
             "head": head,
@@ -624,9 +693,9 @@ class GetTestView(generics.GenericAPIView, GetTestViewMixin):
         }
         return r
 
-    def post(self, request, *args, **kwargs):
-        tester = request.data.get("tester", "")
-        capabilities = request.data.get("capabilities", [])
+    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> Response:
+        tester = request.data.get("tester", "")  # type: ignore[attr-defined]
+        capabilities = request.data.get("capabilities", [])  # type: ignore[attr-defined]
         test_data = self._do_testing_get(
             request, self.get_object(), tester, capabilities
         )

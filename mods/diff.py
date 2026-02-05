@@ -8,22 +8,30 @@
 # This work is licensed under the MIT License.  Please see the LICENSE file or
 # http://opensource.org/licenses/MIT.
 
+from __future__ import annotations
+
+import re
 from collections import namedtuple
-from django.http import Http404
-from django.urls import re_path
-from django.urls import reverse
+from typing import TYPE_CHECKING, Any, Iterator, Optional
+
+from django.db.models import Exists, OuterRef
+from django.http import Http404, HttpRequest, HttpResponse
+from django.urls import re_path, reverse
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
-from django.db.models import Exists, OuterRef
-from mod import PatchewModule
+
+import rest_framework.fields
+import rest_framework.reverse
 from api.models import Message
 from api.rest import PluginMethodField
-import rest_framework.reverse
-import rest_framework.fields
+from mod import PatchewModule
 from www.views import render_page
-import re
 
-_instance = None
+if TYPE_CHECKING:
+    from django.db.models import QuerySet
+    from api.models import Project
+
+_instance: Optional[DiffModule] = None
 
 PatchInfo = namedtuple("PatchInfo", ["subject", "link", "has_replies", "body"])
 
@@ -33,12 +41,14 @@ class DiffModule(PatchewModule):
 
     name = "diff"
 
-    def __init__(self):
+    def __init__(self) -> None:
         global _instance
-        assert _instance == None
+        assert _instance is None
         _instance = self
 
-    def get_other_versions_urls(self, project, message_id, other_versions):
+    def get_other_versions_urls(
+        self, project: Project, message_id: str, other_versions: list[Message]
+    ) -> Iterator[tuple[int, str]]:
         left = False
         for o in sorted(other_versions, key=lambda y: y.version):
             if o.message_id == message_id:
@@ -52,7 +62,9 @@ class DiffModule(PatchewModule):
             }
             yield o.version, reverse("series_diff", kwargs=kwargs)
 
-    def get_other_versions(self, message, request, format):
+    def get_other_versions(
+        self, message: Message, request: HttpRequest, format: Optional[str]
+    ) -> list[dict[str, Any]]:
         other_versions = message.get_alternative_revisions()
         return [
             {
@@ -68,12 +80,16 @@ class DiffModule(PatchewModule):
             if o.message_id != message.message_id
         ]
 
-    def rest_series_fields_hook(self, request, fields, detailed):
+    def rest_series_fields_hook(
+        self, request: HttpRequest, fields: dict[str, Any], detailed: bool
+    ) -> None:
         fields["version"] = rest_framework.fields.IntegerField()
         if detailed:
             fields["other_versions"] = PluginMethodField(obj=self)
 
-    def prepare_message_hook(self, request, message, for_message_view):
+    def prepare_message_hook(
+        self, request: HttpRequest, message: Message, for_message_view: bool
+    ) -> None:
         if not message.is_series_head or not for_message_view:
             return
         other_versions = message.get_alternative_revisions()
@@ -87,11 +103,11 @@ class DiffModule(PatchewModule):
             html = html + format_html(' <a href="{}">v{}</a>', url, v)
         message.extra_links.append({"html": mark_safe(html), "icon": "exchange"})
 
-    def _get_series_for_diff(self, q):
-        def _get_message_data(m):
+    def _get_series_for_diff(self, q: QuerySet[Message]) -> list[PatchInfo]:
+        def _get_message_data(m: Message) -> PatchInfo:
             filtered = ""
             sep = ""
-            for l in m.get_body().splitlines():
+            for line in m.get_body().splitlines():
                 for pat, repl in [
                     (r"^index [0-9a-f]+\.\.[0-9a-f]+", r"index XXXXXXX..XXXXXXX"),
                     (
@@ -99,18 +115,18 @@ class DiffModule(PatchewModule):
                         r"@@ -XXX,XX +XXX,XX @@\1",
                     ),
                 ]:
-                    l = re.sub(pat, repl, l)
-                filtered += sep + l
+                    line = re.sub(pat, repl, line)
+                filtered += sep + line
                 sep = "\n"
 
             return PatchInfo(
                 subject=m.subject,
                 link=m.get_message_view_url(),
-                has_replies=m.has_replies,
+                has_replies=m.has_replies,  # type: ignore[attr-defined]
                 body=filtered,
             )
 
-        def _add_has_replies(q, **kwargs):
+        def _add_has_replies(q: QuerySet[Message], **kwargs: Any) -> QuerySet[Message]:
             replies = Message.objects.filter(
                 in_reply_to=OuterRef("message_id"), **kwargs
             )
@@ -119,16 +135,18 @@ class DiffModule(PatchewModule):
         q = _add_has_replies(q, is_patch=False)
         s = q.first()
 
-        ret = list()
-        data = _get_message_data(s)
+        ret: list[PatchInfo] = []
+        data = _get_message_data(s)  # type: ignore[arg-type]
         ret.append(data)
-        if not s.is_patch:
-            for p in _add_has_replies(s.get_patches()):
+        if not s.is_patch:  # type: ignore[union-attr]
+            for p in _add_has_replies(s.get_patches()):  # type: ignore[union-attr]
                 data = _get_message_data(p)
                 ret.append(data)
         return ret
 
-    def www_view_series_diff(self, request, project, series_left, series_right):
+    def www_view_series_diff(
+        self, request: HttpRequest, project: str, series_left: str, series_right: str
+    ) -> HttpResponse:
         sl = Message.objects.filter(project__name=project, message_id=series_left)
         sr = Message.objects.filter(project__name=project, message_id=series_right)
         if sl is None or sr is None:
@@ -140,7 +158,7 @@ class DiffModule(PatchewModule):
             series_right=self._get_series_for_diff(sr),
         )
 
-    def www_url_hook(self, urlpatterns):
+    def www_url_hook(self, urlpatterns: list[Any]) -> None:
         urlpatterns.append(
             re_path(
                 r"^(?P<project>[^/]*)/(?P<series_left>.*)/diff/(?P<series_right>.*)/",

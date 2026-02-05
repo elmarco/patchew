@@ -8,26 +8,36 @@
 # This work is licensed under the MIT License.  Please see the LICENSE file or
 # http://opensource.org/licenses/MIT.
 
-from collections import OrderedDict
+from __future__ import annotations
+
 import re
-from django.urls import path, re_path
+from collections import OrderedDict
+from typing import TYPE_CHECKING, Any, Iterator, Optional, Union
+
 from django.core.exceptions import PermissionDenied
 from django.http import (
     Http404,
+    HttpRequest,
     HttpResponse,
     HttpResponseBadRequest,
     HttpResponseForbidden,
 )
-from django.urls import reverse
+from django.shortcuts import render
+from django.urls import path, re_path, reverse
 from django.utils.decorators import method_decorator
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
-from mod import PatchewModule, www_authenticated_op
-from api.models import Message, QueuedSeries, Project, WatchedQuery
-from django.shortcuts import render
+
+from api.models import Message, Project, QueuedSeries, WatchedQuery
 from api.search import SearchEngine
-from event import declare_event, register_handler, emit_event
+from event import declare_event, emit_event, register_handler
+from mod import PatchewModule, www_authenticated_op
 from www.views import render_series_list_page
+
+if TYPE_CHECKING:
+    from django.contrib.auth.models import User
+    from django.db.models import QuerySet
+    from api.models import Result
 
 
 class MaintainerModule(PatchewModule):
@@ -35,7 +45,7 @@ class MaintainerModule(PatchewModule):
 
     name = "maintainer"
 
-    def __init__(self):
+    def __init__(self) -> None:
         register_handler("ResultUpdate", self.on_result_update)
         register_handler("MessageQueued", self.on_queue_change)
         register_handler("MessageDropped", self.on_queue_change)
@@ -56,7 +66,7 @@ class MaintainerModule(PatchewModule):
             queue="Queue that message is being removed from",
         )
 
-    def _add_to_queue(self, user, msgs, queue):
+    def _add_to_queue(self, user: User, msgs: list[Message], queue: str) -> None:
         for m in msgs:
             q, created = QueuedSeries.objects.get_or_create(
                 user=user, message=m, name=queue
@@ -64,17 +74,19 @@ class MaintainerModule(PatchewModule):
             if created:
                 emit_event("MessageQueued", user=user, message=m, queue=q)
 
-    def _drop_all_from_queue(self, query):
+    def _drop_all_from_queue(self, query: QuerySet[QueuedSeries]) -> None:
         events = [{"user": q.user, "message": q.message, "queue": q} for q in query]
         query.delete()
         for ev in events:
             emit_event("MessageDropped", **ev)
 
-    def _drop_from_queue(self, user, msgs, queue):
+    def _drop_from_queue(
+        self, user: User, msgs: Union[list[Message], QuerySet[Message]], queue: str
+    ) -> None:
         query = QueuedSeries.objects.filter(user=user, message__in=msgs, name=queue)
         self._drop_all_from_queue(query)
 
-    def _update_watch_queue(self, series):
+    def _update_watch_queue(self, series: Message) -> None:
         for wq in WatchedQuery.objects.all():
             se = SearchEngine([wq.query], wq.user)
             if se.query_test_message(series):
@@ -82,27 +94,31 @@ class MaintainerModule(PatchewModule):
             else:
                 self._drop_from_queue(wq.user, [series], "watched")
 
-    def on_queue_change(self, evt, user, message, queue):
+    def on_queue_change(
+        self, evt: str, user: User, message: Message, queue: QueuedSeries
+    ) -> None:
         # Handle changes to e.g. "-nack:me"
         if queue != "watched":
             self._update_watch_queue(message)
 
-    def on_result_update(self, evt, obj, old_status, result):
+    def on_result_update(
+        self, evt: str, obj: Any, old_status: str, result: Result
+    ) -> None:
         if not isinstance(obj, Message):
             return
-        if result == obj.git_result and result.status != result.PENDING:
+        if result == obj.git_result and result.status != result.PENDING:  # type: ignore[attr-defined]
             # By the time of git result update we should have calculated
             # maintainers so redo the watched queue
             self._update_watch_queue(obj)
 
-    def on_series_complete(self, evt, project, series):
+    def on_series_complete(self, evt: str, project: Project, series: Message) -> None:
         self._update_watch_queue(series)
 
-    def on_series_reviewed(self, evt, series):
+    def on_series_reviewed(self, evt: str, series: Message) -> None:
         # Handle changes to "is:reviewed"
         self._update_watch_queue(series)
 
-    def on_series_merged(self, evt, project, series):
+    def on_series_merged(self, evt: str, project: Project, series: Message) -> None:
         # This is a bit of a hack for now.  We probably should hide merged
         # series more aggressively, but I am not sure how to handle that
         # efficiently in the database.
@@ -113,7 +129,9 @@ class MaintainerModule(PatchewModule):
         # Handle changes to "is:merged"
         self._update_watch_queue(series)
 
-    def _update_review_state(self, request, project, message_id, accept):
+    def _update_review_state(
+        self, request: HttpRequest, project: str, message_id: str, accept: bool
+    ) -> None:
         msg = Message.objects.find_series(message_id, project)
         if not msg:
             raise Http404("Series not found")
@@ -121,10 +139,12 @@ class MaintainerModule(PatchewModule):
             to_create, to_delete = "accept", "reject"
         else:
             to_create, to_delete = "reject", "accept"
-        self._drop_from_queue(request.user, [msg], to_delete)
-        self._add_to_queue(request.user, [msg], to_create)
+        self._drop_from_queue(request.user, [msg], to_delete)  # type: ignore[arg-type]
+        self._add_to_queue(request.user, [msg], to_create)  # type: ignore[arg-type]
 
-    def _delete_review(self, request, project, message_id):
+    def _delete_review(
+        self, request: HttpRequest, project: str, message_id: str
+    ) -> None:
         msg = Message.objects.find_series(message_id, project)
         if not msg:
             raise Http404("Series not found")
@@ -133,7 +153,9 @@ class MaintainerModule(PatchewModule):
         )
         self._drop_all_from_queue(r)
 
-    def _update_merge_state(self, request, project, message_id, is_merged):
+    def _update_merge_state(
+        self, request: HttpRequest, project: str, message_id: str, is_merged: bool
+    ) -> Optional[HttpResponseForbidden]:
         s = Message.objects.find_series(message_id, project)
         if not s:
             raise Http404("Series not found")
@@ -144,58 +166,79 @@ class MaintainerModule(PatchewModule):
         else:
             s.is_merged = False
             s.save()
+        return None
 
     @method_decorator(www_authenticated_op)
-    def www_view_mark_as_merged(self, request, project, message_id):
+    def www_view_mark_as_merged(
+        self, request: HttpRequest, project: str, message_id: str
+    ) -> Optional[HttpResponseForbidden]:
         return self._update_merge_state(request, project, message_id, True)
 
     @method_decorator(www_authenticated_op)
-    def www_view_clear_merged(self, request, project, message_id):
+    def www_view_clear_merged(
+        self, request: HttpRequest, project: str, message_id: str
+    ) -> Optional[HttpResponseForbidden]:
         return self._update_merge_state(request, project, message_id, False)
 
     @method_decorator(www_authenticated_op)
-    def www_view_mark_accepted(self, request, project, message_id):
+    def www_view_mark_accepted(
+        self, request: HttpRequest, project: str, message_id: str
+    ) -> None:
         return self._update_review_state(request, project, message_id, True)
 
     @method_decorator(www_authenticated_op)
-    def www_view_mark_rejected(self, request, project, message_id):
+    def www_view_mark_rejected(
+        self, request: HttpRequest, project: str, message_id: str
+    ) -> None:
         return self._update_review_state(request, project, message_id, False)
 
     @method_decorator(www_authenticated_op)
-    def www_view_clear_reviewed(self, request, project, message_id):
+    def www_view_clear_reviewed(
+        self, request: HttpRequest, project: str, message_id: str
+    ) -> None:
         return self._delete_review(request, project, message_id)
 
     @method_decorator(www_authenticated_op)
-    def www_view_add_to_queue(self, request, project, message_id):
+    def www_view_add_to_queue(
+        self, request: HttpRequest, project: str, message_id: str
+    ) -> Optional[HttpResponseBadRequest]:
         m = Message.objects.find_series(message_id, project)
         if not m:
             raise Http404("Series not found")
         queue = request.POST.get("queue")
         if not queue or re.match(r"[^_a-zA-Z0-9\-]", queue):
             return HttpResponseBadRequest("Invalid queue name")
-        self._add_to_queue(request.user, [m], queue)
+        self._add_to_queue(request.user, [m], queue)  # type: ignore[arg-type]
+        return None
 
     @method_decorator(www_authenticated_op)
-    def www_view_search_drop_from_queue(self, request, queue, project):
+    def www_view_search_drop_from_queue(
+        self, request: HttpRequest, queue: str, project: str
+    ) -> Optional[HttpResponseBadRequest]:
         po = Project.objects.filter(name=project).first()
         if not po:
             raise Http404("Project not found")
         if not queue or re.match(r"[^_a-zA-Z0-9\-]", queue):
             return HttpResponseBadRequest("Invalid queue name")
         q = request.POST.get("q")
-        se = SearchEngine(["queue:" + queue, q], request.user)
+        se = SearchEngine(["queue:" + queue, q], request.user)  # type: ignore[list-item]
         self._drop_from_queue(
-            request.user, se.search_series(Message.objects.series_heads(po.id)), queue
+            request.user, se.search_series(Message.objects.series_heads(po.id)), queue  # type: ignore[arg-type]
         )
+        return None
 
     @method_decorator(www_authenticated_op)
-    def www_view_drop_from_queue(self, request, queue, project, message_id):
+    def www_view_drop_from_queue(
+        self, request: HttpRequest, queue: str, project: str, message_id: str
+    ) -> None:
         m = Message.objects.find_series(message_id, project)
         if not m:
             raise Http404("Series not found")
-        self._drop_from_queue(request.user, [m], queue)
+        self._drop_from_queue(request.user, [m], queue)  # type: ignore[arg-type]
 
-    def query_queue(self, request, project, name, can_be_empty=False):
+    def query_queue(
+        self, request: HttpRequest, project: str, name: str, can_be_empty: bool = False
+    ) -> QuerySet[Message]:
         if not request.user.is_authenticated:
             raise PermissionDenied()
 
@@ -206,17 +249,21 @@ class MaintainerModule(PatchewModule):
         if not po:
             raise Http404("Project not found")
         message_ids = q.values("message_id")
-        return Message.objects.series_heads(po.id).filter(id__in=message_ids)
+        return Message.objects.series_heads(po.id).filter(id__in=message_ids)  # type: ignore[return-value, union-attr]
 
-    def www_download_queue_mbox(self, request, project, name):
+    def www_download_queue_mbox(
+        self, request: HttpRequest, project: str, name: str
+    ) -> HttpResponse:
         query = self.query_queue(request, project, name).filter(is_complete=True)
-        mbox_list = []
+        mbox_list: list[bytes] = []
         for s in query:
             mbox_list.extend(s.get_mboxes_with_tags())
         mbox = b"\n".join(mbox_list)
         return HttpResponse(mbox, content_type="text/plain")
 
-    def www_view_queue(self, request, project, name):
+    def www_view_queue(
+        self, request: HttpRequest, project: str, name: str
+    ) -> HttpResponse:
         query = self.query_queue(request, project, name, can_be_empty=True)
         if name == "watched":
             # TODO: make the WatchedQuery per-project
@@ -258,10 +305,12 @@ class MaintainerModule(PatchewModule):
             **extra,
         )
 
-    def www_view_my_queues(self, request, project=None):
+    def www_view_my_queues(
+        self, request: HttpRequest, project: Optional[str] = None
+    ) -> HttpResponse:
         if not request.user.is_authenticated:
             raise PermissionDenied()
-        data = {}
+        data: dict[int, dict[str, list[dict[str, str]]]] = {}
         q = QueuedSeries.objects.filter(user=request.user).order_by(
             "name", "message__date"
         )
@@ -278,7 +327,7 @@ class MaintainerModule(PatchewModule):
             data[pid].setdefault(qn, [])
             data[pid][qn].append({"message_id": msgid, "subject": subject})
 
-        projects = OrderedDict()
+        projects: OrderedDict[int, str] = OrderedDict()
         for p in Project.objects.filter(pk__in=data.keys()).order_by("name"):
             projects[p.id] = p.name
 
@@ -286,10 +335,13 @@ class MaintainerModule(PatchewModule):
             request, "my-queues.html", context={"data": data, "projects": projects}
         )
 
-    def render_page_hook(self, request, context_data):
+    def render_page_hook(
+        self, request: HttpRequest, context_data: dict[str, Any]
+    ) -> None:
         if request.user.is_authenticated and context_data.get("is_search"):
             q = WatchedQuery.objects.filter(user=request.user).first()
-            if q and q.query.strip() == context_data.get("search").strip():
+            search = context_data.get("search", "")
+            if q and q.query.strip() == (search.strip() if search else ""):
                 context_data["is_watched_query"] = True
             else:
                 context_data.update(
@@ -301,15 +353,18 @@ class MaintainerModule(PatchewModule):
                 )
 
     @method_decorator(www_authenticated_op)
-    def www_view_watch_query(self, request):
+    def www_view_watch_query(
+        self, request: HttpRequest
+    ) -> Optional[HttpResponseBadRequest]:
         query = request.POST.get("q")
         if not query:
             return HttpResponseBadRequest("Invalid query")
         WatchedQuery.objects.update_or_create(
             defaults={"query": query}, user=request.user
         )
+        return None
 
-    def www_url_hook(self, urlpatterns):
+    def www_url_hook(self, urlpatterns: list[Any]) -> None:
         urlpatterns.append(
             re_path(
                 r"^(?P<project>[^/]*)/(?P<message_id>.*)/mark-as-merged/",
@@ -392,8 +447,10 @@ class MaintainerModule(PatchewModule):
             )
         )
 
-    def prepare_message_hook(self, request, message, for_message_view):
-        def link_queue(message, queue, text):
+    def prepare_message_hook(
+        self, request: HttpRequest, message: Message, for_message_view: bool
+    ) -> None:
+        def link_queue(message: Message, queue: str, text: str) -> str:
             return format_html(
                 '<a href="{}">{}</a>',
                 reverse(

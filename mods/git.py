@@ -8,35 +8,42 @@
 # This work is licensed under the MIT License.  Please see the LICENSE file or
 # http://opensource.org/licenses/MIT.
 
+from __future__ import annotations
+
 import os
 import subprocess
+from typing import TYPE_CHECKING, Any, Optional
+
 import rest_framework
-from django.urls import path, re_path
-from django.http import Http404, HttpResponseRedirect
-from django.urls import reverse
 from django.core.exceptions import PermissionDenied
-from django.utils.html import format_html
+from django.http import Http404, HttpRequest, HttpResponseRedirect
+from django.urls import path, re_path, reverse
 from django.utils.decorators import method_decorator
-from mod import PatchewModule, www_authenticated_op
-from event import declare_event, register_handler
-from api.models import Message, Project, Result
-import api.rest
-from api.rest import PluginMethodField, SeriesSerializer, reverse_detail
-import schema
+from django.utils.html import format_html
 from rest_framework import generics, serializers
 from rest_framework.fields import CharField, SerializerMethodField
 
-_instance = None
+import api.rest
+import schema
+from api.models import Message, Project, Result
+from api.rest import PluginMethodField, SeriesSerializer, reverse_detail
+from event import declare_event, register_handler
+from mod import PatchewModule, www_authenticated_op
+
+if TYPE_CHECKING:
+    from django.db.models import QuerySet
+
+_instance: Optional[GitModule] = None
 
 
-def _get_git_result(msg):
+def _get_git_result(msg: Message) -> Optional[Result]:
     try:
         return msg.results.get(name="git")
     except:
         return None
 
 
-Message.git_result = property(_get_git_result)
+Message.git_result = property(_get_git_result)  # type: ignore[attr-defined]
 
 
 class ResultDataSerializer(api.rest.ResultDataSerializer):
@@ -48,9 +55,9 @@ class ResultDataSerializer(api.rest.ResultDataSerializer):
     url = CharField(required=False)
     tag = CharField(required=False)
 
-    def create(self, data):
+    def create(self, data: dict[str, Any]) -> dict[str, Any]:
         if "tag" in data and "url" not in data and self.project:
-            config = _instance.get_project_config(self.project)
+            config = _instance.get_project_config(self.project)  # type: ignore[union-attr]
             url_template = config.get("url_template")
             tag = data["tag"]
             if url_template and tag.startswith("refs/tags/"):
@@ -89,9 +96,9 @@ class GitModule(PatchewModule):
         ],
     )
 
-    def __init__(self):
+    def __init__(self) -> None:
         global _instance
-        assert _instance == None
+        assert _instance is None
         _instance = self
         # Make sure git is available
         subprocess.check_output(["git", "version"])
@@ -100,14 +107,18 @@ class GitModule(PatchewModule):
         register_handler("SeriesComplete", self.on_series_update)
         register_handler("TagsUpdate", self.on_tags_update)
 
-    def mark_as_pending_apply(self, series, data={}):
-        r = series.git_result or series.create_result(name="git")
+    def mark_as_pending_apply(
+        self, series: Message, data: Optional[dict[str, Any]] = None
+    ) -> None:
+        if data is None:
+            data = {}
+        r = series.git_result or series.create_result(name="git")  # type: ignore[attr-defined]
         r.log = None
         r.status = Result.PENDING
         r.data = data
         r.save()
 
-    def on_tags_update(self, event, series, **params):
+    def on_tags_update(self, event: str, series: Message, **params: Any) -> None:
         if series.is_complete:
             self.mark_as_pending_apply(
                 series,
@@ -116,11 +127,11 @@ class GitModule(PatchewModule):
                 },
             )
 
-    def on_series_update(self, event, series, **params):
+    def on_series_update(self, event: str, series: Message, **params: Any) -> None:
         if series.is_complete:
             self.mark_as_pending_apply(series)
 
-    def _is_repo(self, path):
+    def _is_repo(self, path: str) -> bool:
         if not os.path.isdir(path):
             return False
         if 0 != subprocess.call(
@@ -132,12 +143,16 @@ class GitModule(PatchewModule):
             return False
         return True
 
-    def get_based_on(self, message, request, format):
+    def get_based_on(
+        self, message: Message, request: HttpRequest, format: Optional[str]
+    ) -> Optional[dict[str, Any]]:
         git_base = self.get_base(message)
         return git_base.data if git_base else None
 
-    def get_mirror(self, po, request, format):
-        response = {}
+    def get_mirror(
+        self, po: Project, request: HttpRequest, format: Optional[str]
+    ) -> dict[str, Any]:
+        response: dict[str, Any] = {}
         config = self.get_project_config(po)
         if "push_to" in config:
             response["pushurl"] = config["push_to"]
@@ -148,19 +163,27 @@ class GitModule(PatchewModule):
             response["head"] = head
         return response
 
-    def rest_project_fields_hook(self, request, fields):
+    def rest_project_fields_hook(
+        self, request: HttpRequest, fields: dict[str, Any]
+    ) -> None:
         fields["mirror"] = PluginMethodField(obj=self, required=False)
 
-    def rest_series_fields_hook(self, request, fields, detailed):
+    def rest_series_fields_hook(
+        self, request: HttpRequest, fields: dict[str, Any], detailed: bool
+    ) -> None:
         fields["based_on"] = PluginMethodField(obj=self, required=False)
 
-    def get_projects_prepare_hook(self, project, response):
+    def get_projects_prepare_hook(
+        self, project: Project, response: dict[str, Any]
+    ) -> None:
         response["git.head"] = project.get_property("git.head")
         config = self.get_project_config(project)
         if "push_to" in config:
             response["git.push_to"] = config["push_to"]
 
-    def prepare_message_hook(self, request, message, for_message_view):
+    def prepare_message_hook(
+        self, request: HttpRequest, message: Message, for_message_view: bool
+    ) -> None:
         if not message.is_series_head:
             return
         # results are prefetched so do not use get_git_result()
@@ -208,7 +231,7 @@ class GitModule(PatchewModule):
                     }
                 )
 
-    def render_result(self, result):
+    def render_result(self, result: Result) -> Optional[str]:
         if not result.is_completed():
             return None
 
@@ -237,7 +260,7 @@ class GitModule(PatchewModule):
                 s += format_html("<br/><samp>git fetch {} {}</samp>", git_repo, git_tag)
             return s
 
-    def prepare_project_hook(self, request, project):
+    def prepare_project_hook(self, request: HttpRequest, project: Project) -> None:
         if not project.maintained_by(request.user):
             return
         project.extra_info.append(
@@ -248,31 +271,32 @@ class GitModule(PatchewModule):
             }
         )
 
-    def get_base(self, series):
+    def get_base(self, series: Message) -> Optional[Result]:
         for tag in series.tags:
             if not tag.startswith("Based-on:"):
                 continue
             base = Message.objects.find_series_from_tag(tag, series.project)
             if not base:
                 return None
-            r = base.git_result
+            r = base.git_result  # type: ignore[attr-defined]
             return r if r and r.data.get("repo") else None
+        return None
 
     @method_decorator(www_authenticated_op)
-    def www_view_git_reset(self, request, series):
+    def www_view_git_reset(self, request: HttpRequest, series: str) -> None:
         obj = Message.objects.find_series(series)
         if not obj:
             raise Http404("Not found: " + series)
         self.mark_as_pending_apply(obj)
 
-    def www_url_hook(self, urlpatterns):
+    def www_url_hook(self, urlpatterns: list[Any]) -> None:
         urlpatterns.append(
             re_path(
                 r"^git-reset/(?P<series>.*)/", self.www_view_git_reset, name="git_reset"
             )
         )
 
-    def api_url_hook(self, urlpatterns):
+    def api_url_hook(self, urlpatterns: list[Any]) -> None:
         urlpatterns.append(
             path(
                 "v1/series/unapplied/",
@@ -281,10 +305,12 @@ class GitModule(PatchewModule):
             )
         )
 
-    def pending_series(self, target_repo):
+    def pending_series(self, target_repo: Optional[str]) -> QuerySet[Message]:
         # Postgres could use JSON fields instead.  Fortunately projects are
         # few so this is cheap
-        def match_target_repo(config, target_repo):
+        def match_target_repo(
+            config: dict[str, Any], target_repo: Optional[str]
+        ) -> bool:
             push_to = config.get("git", {}).get("push_to")
             if push_to is None:
                 return False
@@ -295,9 +321,11 @@ class GitModule(PatchewModule):
             else:
                 return push_to.startswith(target_repo)
 
-        all_projects = Project.objects.values_list("id", "config").all()
+        projects_raw = Project.objects.values_list("id", "config").all()
         project_ids = [
-            pid for pid, config in all_projects if match_target_repo(config, target_repo)
+            pid
+            for pid, config in projects_raw
+            if match_target_repo(config, target_repo)
         ]
         return Message.objects.filter(
             results__name="git",
@@ -315,19 +343,19 @@ class UnappliedSeriesSerializer(SeriesSerializer):
     result_uri = SerializerMethodField()
     push_options = SerializerMethodField()
 
-    def get_push_options(self, obj):
+    def get_push_options(self, obj: Message) -> Optional[str]:
         if obj.project.config.get("git", {}).get("use_git_push_option", False):
-            return obj.git_result.data.get("git.push_options")
+            return obj.git_result.data.get("git.push_options")  # type: ignore[attr-defined]
         else:
             return None
 
-    def get_result_uri(self, obj):
+    def get_result_uri(self, obj: Message) -> str:
         request = self.context["request"]
-        return reverse_detail(obj.git_result, request)
+        return reverse_detail(obj.git_result, request)  # type: ignore[attr-defined]
 
-    def get_mirror(self, obj):
+    def get_mirror(self, obj: Message) -> dict[str, Any]:
         request = self.context["request"]
-        mirror = _instance.get_mirror(obj.project, request, None)
+        mirror = _instance.get_mirror(obj.project, request, None)  # type: ignore[union-attr]
         mirror["source"] = obj.project.git
         return mirror
 
@@ -336,6 +364,6 @@ class UnappliedSeriesView(generics.ListAPIView):
     name = "unapplied"
     serializer_class = UnappliedSeriesSerializer
 
-    def get_queryset(self):
+    def get_queryset(self) -> QuerySet[Message]:
         target_repo = self.request.query_params.get("target_repo")
-        return _instance.pending_series(target_repo)
+        return _instance.pending_series(target_repo)  # type: ignore[union-attr]

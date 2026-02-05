@@ -8,28 +8,35 @@
 # This work is licensed under the MIT License.  Please see the LICENSE file or
 # http://opensource.org/licenses/MIT.
 
-from mod import PatchewModule
-from mbox import addr_db_to_rest, parse_address
-from event import register_handler, emit_event, declare_event
-from api.models import Message
-from api.rest import PluginMethodField
+from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any, Iterator, Optional
+
+import rest_framework.reverse
+from django.http import HttpRequest
 from django.urls import reverse
 from django.utils.html import format_html
 
-import rest_framework.reverse
+from api.models import Message
+from api.rest import PluginMethodField
+from event import declare_event, emit_event, register_handler
+from mbox import addr_db_to_rest, parse_address
+from mod import PatchewModule
 
-REV_BY_PREFIX = "Reviewed-by:"
-BASED_ON_PREFIX = "Based-on:"
-SUPERSEDES_PREFIX = "Supersedes:"
+if TYPE_CHECKING:
+    from api.models import Project
 
-_default_config = """
+REV_BY_PREFIX: str = "Reviewed-by:"
+BASED_ON_PREFIX: str = "Based-on:"
+SUPERSEDES_PREFIX: str = "Supersedes:"
+
+_default_config: str = """
 [default]
 tags = Tested-by, Reported-by, Acked-by, Suggested-by
 
 """
 
-BUILT_IN_TAGS = [REV_BY_PREFIX, BASED_ON_PREFIX, SUPERSEDES_PREFIX]
+BUILT_IN_TAGS: list[str] = [REV_BY_PREFIX, BASED_ON_PREFIX, SUPERSEDES_PREFIX]
 
 
 class SeriesTagsModule(PatchewModule):
@@ -54,7 +61,7 @@ class SeriesTagsModule(PatchewModule):
     name = "tags"
     default_config = _default_config
 
-    def __init__(self):
+    def __init__(self) -> None:
         register_handler("MessageAdded", self.on_message_added)
         declare_event("TagsUpdate", series="message object that is updated")
         declare_event(
@@ -64,26 +71,27 @@ class SeriesTagsModule(PatchewModule):
 
         # XXX: get this list through module config?
 
-    def get_tag_prefixes(self):
+    def get_tag_prefixes(self) -> set[str]:
         tagsconfig = self.get_config("default", "tags", default="")
         return set(
             [x.strip() for x in tagsconfig.split(",") if x.strip()] + BUILT_IN_TAGS
         )
 
-    def update_tags(self, s):
+    def update_tags(self, s: Message) -> Optional[bool]:
         old = s.tags
         new = self.look_for_tags(s, s)
         if set(old) != set(new):
             s.tags = list(set(new))
             s.save()
             return True
+        return None
 
-    def on_message_added(self, event, message):
+    def on_message_added(self, event: str, message: Message) -> None:
         series = message.get_series_head()
         if not series:
             return
 
-        def newer_than(m1, m2):
+        def newer_than(m1: Message, m2: Message) -> bool:
             if m1 == m2:
                 return False
             if m1.stripped_subject == m2.stripped_subject:
@@ -102,11 +110,11 @@ class SeriesTagsModule(PatchewModule):
         for p in series.get_patches():
             updated = updated or self.update_tags(p)
 
-        reviewers = set()
+        reviewers: set[tuple[str, str]] = set()
         num_reviewed = 0
 
-        def _find_reviewers(what):
-            ret = set()
+        def _find_reviewers(what: Message) -> set[tuple[str, str]]:
+            ret: set[tuple[str, str]] = set()
             for rev_tag in [
                 x for x in what.tags if x.lower().startswith(REV_BY_PREFIX.lower())
             ]:
@@ -141,7 +149,7 @@ class SeriesTagsModule(PatchewModule):
                 m.is_obsolete = True
                 m.save()
 
-    def process_supersedes(self, series, tag):
+    def process_supersedes(self, series: Message, tag: str) -> None:
         old = Message.objects.find_series_from_tag(tag, series.project)
         if old:
             # the newer_than test does not work when the subject changes
@@ -154,18 +162,22 @@ class SeriesTagsModule(PatchewModule):
             old.save()
             series.topic.merge_with(old.topic)
 
-    def parse_message_tags(self, series, m, tag_prefixes):
-        r = []
-        for l in m.get_body().splitlines():
-            line = l.lower()
+    def parse_message_tags(
+        self, series: Message, m: Message, tag_prefixes: set[str]
+    ) -> list[str]:
+        r: list[str] = []
+        for line in m.get_body().splitlines():
+            line_lower = line.lower()
             for p in tag_prefixes:
-                if line.startswith(p.lower()):
-                    if line.startswith("supersedes:"):
-                        self.process_supersedes(series, l)
-                    r.append(l)
+                if line_lower.startswith(p.lower()):
+                    if line_lower.startswith("supersedes:"):
+                        self.process_supersedes(series, line)
+                    r.append(line)
         return r
 
-    def _look_for_tags(self, series, m, tag_prefixes):
+    def _look_for_tags(
+        self, series: Message, m: Message, tag_prefixes: set[str]
+    ) -> list[str]:
         # Incorporate tags from non-patch replies
         r = self.parse_message_tags(series, m, tag_prefixes)
         for x in m.get_replies():
@@ -174,11 +186,13 @@ class SeriesTagsModule(PatchewModule):
             r += self._look_for_tags(series, x, tag_prefixes)
         return r
 
-    def look_for_tags(self, series, m):
+    def look_for_tags(self, series: Message, m: Message) -> list[str]:
         tag_prefixes = self.get_tag_prefixes()
         return self._look_for_tags(series, m, tag_prefixes)
 
-    def prepare_message_hook(self, request, message, for_message_view):
+    def prepare_message_hook(
+        self, request: HttpRequest, message: Message, for_message_view: bool
+    ) -> None:
         if not message.is_series_head:
             return
 
@@ -220,7 +234,9 @@ class SeriesTagsModule(PatchewModule):
                 }
             )
 
-    def get_obsoleted_by(self, message, request, format):
+    def get_obsoleted_by(
+        self, message: Message, request: HttpRequest, format: Optional[str]
+    ) -> Optional[str]:
         if message.is_obsolete and message.topic.latest:
             obsoleted_by = message.topic.latest.message_id
             return rest_framework.reverse.reverse(
@@ -229,11 +245,16 @@ class SeriesTagsModule(PatchewModule):
                 request=request,
                 format=format,
             )
+        return None
 
-    def get_reviewers(self, message, request, format):
+    def get_reviewers(
+        self, message: Message, request: HttpRequest, format: Optional[str]
+    ) -> list[dict[str, str]]:
         reviewers = message.get_property("reviewers", [])
         return [addr_db_to_rest(x) for x in reviewers]
 
-    def rest_series_fields_hook(self, request, fields, detailed):
+    def rest_series_fields_hook(
+        self, request: HttpRequest, fields: dict[str, Any], detailed: bool
+    ) -> None:
         fields["obsoleted_by"] = PluginMethodField(obj=self, required=False)
         fields["reviewers"] = PluginMethodField(obj=self, required=False)

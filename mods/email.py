@@ -8,24 +8,32 @@
 # This work is licensed under the MIT License.  Please see the LICENSE file or
 # http://opensource.org/licenses/MIT.
 
-from django.urls import re_path
-from django.http import HttpResponse, Http404
-from django.urls import reverse
+from __future__ import annotations
+
+import email.message
+import email.parser
+import email.utils
+import smtplib
+import uuid
+from typing import TYPE_CHECKING, Any, Callable, Iterator, Optional, Union
+
+from django.conf import settings
 from django.core.exceptions import PermissionDenied
-from django.template import Template, Context
+from django.http import Http404, HttpRequest, HttpResponse
+from django.template import Context, Template
+from django.urls import re_path, reverse
 from django.utils.decorators import method_decorator
 from django.views.decorators.http import require_POST
-from django.conf import settings
-from mod import PatchewModule
-import smtplib
-import email
-import email.utils
-import uuid
-from api.models import Message, Project
-from event import register_handler, get_events_info
-import schema
 
-_default_config = """
+import schema
+from api.models import Message, Project
+from event import get_events_info, register_handler
+from mod import PatchewModule
+
+if TYPE_CHECKING:
+    from configparser import ConfigParser
+
+_default_config: str = """
 [smtp]
 server = smtp.example.com
 ssl = True
@@ -38,7 +46,7 @@ from = your@email.com
 
 
 class DebugSMTP:
-    def sendmail(*args):
+    def sendmail(self, *args: Any) -> None:
         print("SMPT: debug mode, not sending\n" + "\n".join([str(x) for x in args]))
 
 
@@ -131,10 +139,10 @@ Email information is configured in "INI" style:
         ],
     )
 
-    def __init__(self):
+    def __init__(self) -> None:
         register_handler(None, self.on_event)
 
-    def _get_smtp(self):
+    def _get_smtp(self) -> Union[DebugSMTP, smtplib.SMTP, smtplib.SMTP_SSL]:
         server = self.get_config("smtp", "server")
         port = self.get_config("smtp", "port")
         username = self.get_config("smtp", "username")
@@ -142,18 +150,28 @@ Email information is configured in "INI" style:
         ssl = self.get_config("smtp", "ssl", "getboolean")
         if settings.DEBUG:
             return DebugSMTP()
-        smtp_class = smtplib.SMTP_SSL if ssl else smtplib.SMTP
-        smtp = smtp_class(server, port)
+        smtp: Union[smtplib.SMTP, smtplib.SMTP_SSL]
+        if ssl:
+            smtp = smtplib.SMTP_SSL(server, port)
+        else:
+            smtp = smtplib.SMTP(server, port)
         if self.get_config("smtp", "auth", "getboolean"):
             smtp.login(username, password)
         return smtp
 
-    def _send_series_recurse(self, sendmethod, s):
+    def _send_series_recurse(
+        self, sendmethod: Callable[[Message], None], s: Message
+    ) -> None:
         sendmethod(s)
         for i in s.get_replies():
             self._send_series_recurse(sendmethod, i)
 
-    def _smtp_send(self, to, cc, message):
+    def _smtp_send(
+        self,
+        to: Optional[Union[str, list[str]]],
+        cc: Optional[Union[str, list[str]]],
+        message: email.message.Message,
+    ) -> None:
         from_addr = self.get_config("smtp", "from")
         message["Resent-From"] = message["From"]
         for k, v in [("From", from_addr), ("To", to), ("Cc", cc)]:
@@ -177,22 +195,24 @@ Email information is configured in "INI" style:
         smtp.sendmail(from_addr, recipients, message.as_string())
 
     @method_decorator(require_POST)
-    def www_view_email_bounce(self, request, message_id):
+    def www_view_email_bounce(
+        self, request: HttpRequest, message_id: str
+    ) -> HttpResponse:
         if not request.user.is_authenticated:
             raise PermissionDenied()
         m = Message.objects.find_series(message_id)
         if not m:
             raise Http404("Series not found: " + message_id)
 
-        def send_one(m):
-            msg = m.get_mbox()
-            message = email.message_from_string(msg)
+        def send_one(msg: Message) -> None:
+            mbox = msg.get_mbox()
+            message = email.parser.Parser().parsestr(mbox)
             self._smtp_send(request.user.email, None, message)
 
         self._send_series_recurse(send_one, m)
         return HttpResponse("email bounced")
 
-    def www_url_hook(self, urlpatterns):
+    def www_url_hook(self, urlpatterns: list[Any]) -> None:
         urlpatterns.append(
             re_path(
                 r"^email-bounce/(?P<message_id>.*)/",
@@ -201,7 +221,9 @@ Email information is configured in "INI" style:
             )
         )
 
-    def prepare_message_hook(self, request, message, for_message_view):
+    def prepare_message_hook(
+        self, request: HttpRequest, message: Message, for_message_view: bool
+    ) -> None:
         if not for_message_view:
             return
         if (
@@ -219,13 +241,19 @@ Email information is configured in "INI" style:
                 }
             )
 
-    def _sections_by_event(self, event):
+    def _sections_by_event(self, event: str) -> Iterator[str]:
         conf = self.get_config_obj()
         for sec in conf.sections():
             if sec.startswith("mail ") and conf.get(sec, "event") == event:
                 yield sec
 
-    def _send_email(self, to, cc, headers, body):
+    def _send_email(
+        self,
+        to: Optional[list[str]],
+        cc: Optional[list[str]],
+        headers: dict[str, str],
+        body: str,
+    ) -> None:
         message = email.message.Message()
         for k, v in headers.items():
             message[k] = v
@@ -233,13 +261,13 @@ Email information is configured in "INI" style:
 
         self._smtp_send(to, cc, message)
 
-    def gen_message_id(self):
+    def gen_message_id(self) -> str:
         return "<%s@patchew.org>" % uuid.uuid1()
 
-    def get_notifications(self, project):
+    def get_notifications(self, project: Project) -> dict[str, Any]:
         return self.get_project_config(project).get("notifications", {})
 
-    def on_event(self, event, **params):
+    def on_event(self, event: str, **params: Any) -> None:
         class EmailCancelled(Exception):
             pass
 
@@ -299,7 +327,7 @@ Email information is configured in "INI" style:
             headers["Message-ID"] = email.utils.make_msgid()
             self._send_email(to, cc, headers, body)
 
-    def prepare_project_hook(self, request, project):
+    def prepare_project_hook(self, request: HttpRequest, project: Project) -> None:
         if not project.maintained_by(request.user):
             return
         project.extra_info.append(
