@@ -8,67 +8,93 @@
 # This work is licensed under the MIT License.  Please see the LICENSE file or
 # http://opensource.org/licenses/MIT.
 
+from __future__ import annotations
+
+import configparser
 import importlib.util
 import os
 import sys
+import traceback
+from typing import TYPE_CHECKING, Any, Callable, Dict, Optional, TypeVar
+
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
-from django.http import HttpResponseRedirect
-from django.template import Template, Context
+from django.http import HttpRequest, HttpResponseRedirect
+from django.template import Context, Template
 from django.views.decorators.http import require_POST
-import traceback
-import configparser
+
 import schema
+
+if TYPE_CHECKING:
+    from api.models import Module, Project
+
+F = TypeVar("F", bound=Callable[..., Any])
 
 
 class HttpResponseSeeOther(HttpResponseRedirect):
     status_code = 303
 
 
-def www_authenticated_op(func):
-    def inner(request, *args, **kwargs):
+def www_authenticated_op(func: F) -> F:
+    def inner(request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseSeeOther:
         if not request.user.is_authenticated:
             raise PermissionDenied
         func(request, *args, **kwargs)
         return HttpResponseSeeOther(request.POST["next"])
 
-    return require_POST(inner)
+    return require_POST(inner)  # type: ignore[return-value]
 
 
 class PatchewModule:
     """Module base class"""
 
-    name = ""  # The name of the module, must be overridden
-    default_config = ""  # The default config string
-    project_config_schema = None
+    name: str = ""  # The name of the module, must be overridden
+    default_config: str = ""  # The default config string
+    project_config_schema: Optional[schema.ArraySchema] = None
 
-    def get_model(self):
+    def get_model(self) -> Module:
         # ALways read from DB to accept configuration update in-flight
         return _module_init_config(self.__class__)
 
-    def get_config_raw(self):
+    def get_config_raw(self) -> str:
         return self.get_model().config or ""
 
-    def get_config_obj(self):
+    def get_config_obj(self) -> configparser.ConfigParser:
         config = configparser.ConfigParser()
         config.read_string(self.get_config_raw())
         return config
 
-    def get_config(self, section, field, getmethod="get", default=None):
+    def get_config(
+        self,
+        section: str,
+        field: str,
+        getmethod: str = "get",
+        default: Optional[Any] = None,
+    ) -> Any:
         cfg = self.get_config_obj()
-        if not section in cfg.sections():
+        if section not in cfg.sections():
             return default
         if field in dict(cfg.items(section)):
             return getattr(cfg, getmethod)(section, field)
         else:
             return default
 
-    def _render_template(self, request, project, tmpl, **data):
+    def _render_template(
+        self, request: HttpRequest, project: Project, tmpl: str, **data: Any
+    ) -> str:
         data["project"] = project
         data["module"] = self
         return Template(tmpl).render(Context(data))
 
-    def _build_map_scm(self, request, project, prefix, config, scm):
+    def _build_map_scm(
+        self,
+        request: HttpRequest,
+        project: Project,
+        prefix: str,
+        config: Optional[Dict[str, Any]],
+        scm: schema.MapSchema,
+    ) -> str:
+        assert scm.item is not None
         schema_html = self._build_one(request, project, "", {}, scm.item)
         item = {"html": schema_html}
         config = config or {}
@@ -92,7 +118,14 @@ class PatchewModule:
             item=item,
         )
 
-    def _build_array_scm(self, request, project, prefix, config, scm):
+    def _build_array_scm(
+        self,
+        request: HttpRequest,
+        project: Project,
+        prefix: str,
+        config: Optional[Dict[str, Any]],
+        scm: schema.ArraySchema,
+    ) -> str:
         config = config or {}
         members = [
             self._build_one(
@@ -104,7 +137,14 @@ class PatchewModule:
             request, project, TMPL_ARRAY, schema=scm, members=members, prefix=prefix
         )
 
-    def _build_string_scm(self, request, project, prefix, config, scm):
+    def _build_string_scm(
+        self,
+        request: HttpRequest,
+        project: Project,
+        prefix: str,
+        config: Optional[str],
+        scm: schema.StringSchema,
+    ) -> str:
         return self._render_template(
             request,
             project,
@@ -115,7 +155,14 @@ class PatchewModule:
             value=config or "",
         )
 
-    def _build_integer_scm(self, request, project, prefix, config, scm):
+    def _build_integer_scm(
+        self,
+        request: HttpRequest,
+        project: Project,
+        prefix: str,
+        config: Optional[int],
+        scm: schema.IntegerSchema,
+    ) -> str:
         return self._render_template(
             request,
             project,
@@ -126,7 +173,14 @@ class PatchewModule:
             value=config or 0,
         )
 
-    def _build_boolean_scm(self, request, project, prefix, config, scm):
+    def _build_boolean_scm(
+        self,
+        request: HttpRequest,
+        project: Project,
+        prefix: str,
+        config: Optional[bool],
+        scm: schema.BooleanSchema,
+    ) -> str:
         return self._render_template(
             request,
             project,
@@ -137,7 +191,14 @@ class PatchewModule:
             value=config or False,
         )
 
-    def _build_enum_scm(self, request, project, prefix, config, scm):
+    def _build_enum_scm(
+        self,
+        request: HttpRequest,
+        project: Project,
+        prefix: str,
+        config: Optional[str],
+        scm: schema.EnumSchema,
+    ) -> str:
         return self._render_template(
             request,
             project,
@@ -148,7 +209,14 @@ class PatchewModule:
             value=config,
         )
 
-    def _build_one(self, request, project, prefix, config, scm):
+    def _build_one(
+        self,
+        request: HttpRequest,
+        project: Project,
+        prefix: str,
+        config: Any,
+        scm: schema.Schema,
+    ) -> str:
         if type(scm) == schema.MapSchema:
             return self._build_map_scm(request, project, prefix, config, scm)
         elif type(scm) == schema.StringSchema:
@@ -163,20 +231,22 @@ class PatchewModule:
             return self._build_array_scm(request, project, prefix, config, scm)
         assert False
 
-    def build_config_html(self, request, project):
+    def build_config_html(self, request: HttpRequest, project: Project) -> str:
         assert isinstance(self.project_config_schema, schema.ArraySchema)
         scm = self.project_config_schema
         config = self.get_project_config(project)
         return self._build_one(request, project, scm.name, config, scm)
 
-    def get_project_config(self, project):
-        return project.config.get(self.project_config_schema.name, {})
+    def get_project_config(self, project: Project) -> Dict[str, Any]:
+        assert self.project_config_schema is not None
+        result: Dict[str, Any] = project.config.get(self.project_config_schema.name, {})
+        return result
 
 
-_loaded_modules = {}
+_loaded_modules: Dict[str, PatchewModule] = {}
 
 
-def _module_init_config(cls):
+def _module_init_config(cls: type[PatchewModule]) -> Module:
     from api.models import Module
 
     mod, _ = Module.objects.get_or_create(
@@ -185,8 +255,8 @@ def _module_init_config(cls):
     return mod
 
 
-def load_modules():
-    _module_path = settings.MODULE_DIR
+def load_modules() -> None:
+    _module_path: str = settings.MODULE_DIR
     sys.path.append(_module_path)
     for f in os.listdir(_module_path):
         if f.endswith(".py"):
@@ -201,25 +271,25 @@ def load_modules():
                 module = importlib.util.module_from_spec(spec)
                 sys.modules[module_name] = module
                 spec.loader.exec_module(module)
-            except:
+            except Exception:
                 traceback.print_exc()
     for cls in PatchewModule.__subclasses__():
-        if cls.name not in _loaded_modules:
+        if cls.name is not None and cls.name not in _loaded_modules:
             _loaded_modules[cls.name] = cls()
             print("Loaded module:", cls.name)
 
 
-def dispatch_module_hook(hook_name, **params):
+def dispatch_module_hook(hook_name: str, **params: Any) -> None:
     for i in _loaded_modules.values():
         if hasattr(i, hook_name):
             try:
                 getattr(i, hook_name)(**params)
-            except:
+            except Exception:
                 print("Cannot invoke module hook: %s.%s" % (i, hook_name))
                 traceback.print_exc()
 
 
-def get_module(name):
+def get_module(name: str) -> Optional[PatchewModule]:
     return _loaded_modules.get(name)
 
 

@@ -10,9 +10,19 @@
 
 """Data schema classes"""
 
+from __future__ import annotations
+
+from typing import Any, Callable, Optional, Union
+
 
 class Schema:
-    def __init__(self, name, title=None, desc=None, required=False):
+    def __init__(
+        self,
+        name: str,
+        title: Optional[str] = None,
+        desc: Optional[str] = None,
+        required: bool = False,
+    ) -> None:
         self.name = name
         self.title = title or name
         self.desc = desc
@@ -21,27 +31,56 @@ class Schema:
 
 class StringSchema(Schema):
     def __init__(
-        self, name, title=None, desc=None, required=False, default="", multiline=False
-    ):
+        self,
+        name: str,
+        title: Optional[str] = None,
+        desc: Optional[str] = None,
+        required: bool = False,
+        default: str = "",
+        multiline: bool = False,
+    ) -> None:
         super().__init__(name, title, desc, required)
         self.multiline = multiline
         self.default = default
 
 
 class IntegerSchema(Schema):
-    def __init__(self, name, title=None, desc=None, required=False, default=0):
+    def __init__(
+        self,
+        name: str,
+        title: Optional[str] = None,
+        desc: Optional[str] = None,
+        required: bool = False,
+        default: int = 0,
+    ) -> None:
         super().__init__(name, title, desc, required)
         self.default = default
 
 
 class EnumSchema(Schema):
-    def __init__(self, name, title=None, desc=None, required=False, enums=lambda: []):
+    def __init__(
+        self,
+        name: str,
+        title: Optional[str] = None,
+        desc: Optional[str] = None,
+        required: bool = False,
+        enums: Union[
+            dict[str, dict[str, str]], Callable[[], Any], list[str]
+        ] = lambda: [],
+    ) -> None:
         super().__init__(name, title, desc, required)
         self.enums = enums
 
 
 class BooleanSchema(Schema):
-    def __init__(self, name, title=None, desc=None, required=False, default=0):
+    def __init__(
+        self,
+        name: str,
+        title: Optional[str] = None,
+        desc: Optional[str] = None,
+        required: bool = False,
+        default: Union[bool, int] = 0,
+    ) -> None:
         super().__init__(name, title, desc, required)
         self.default = default
 
@@ -49,7 +88,14 @@ class BooleanSchema(Schema):
 class MapSchema(Schema):
     """Homogeneous map from string to items"""
 
-    def __init__(self, name, title=None, desc=None, required=False, item=None):
+    def __init__(
+        self,
+        name: str,
+        title: Optional[str] = None,
+        desc: Optional[str] = None,
+        required: bool = False,
+        item: Optional[Schema] = None,
+    ) -> None:
         super().__init__(name, title, desc, required)
         self.item = item
 
@@ -57,6 +103,13 @@ class MapSchema(Schema):
 class ArraySchema(Schema):
     """A fixed array of items"""
 
-    def __init__(self, name, title=None, desc=None, required=False, members=None):
+    def __init__(
+        self,
+        name: str,
+        title: Optional[str] = None,
+        desc: Optional[str] = None,
+        required: bool = False,
+        members: Optional[list[Schema]] = None,
+    ) -> None:
         super().__init__(name, title, desc, required)
         self.members = members if members is not None else []

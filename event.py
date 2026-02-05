@@ -12,26 +12,32 @@
 The patchew event framework
 """
 
-_handlers = {}
+from __future__ import annotations
 
-_events = {}
+from typing import Any, Callable, Optional
+
+EventHandler = Callable[..., None]
+
+_handlers: dict[Optional[str], list[EventHandler]] = {}
+
+_events: dict[str, dict[str, str]] = {}
 
 
-def register_handler(event, handler):
+def register_handler(event: Optional[str], handler: EventHandler) -> None:
     """Register an event hander. It will be called when the event is emitted.
     If event is None, all events will be dispatched to the handler"""
     _handlers.setdefault(event, [])
     _handlers[event].append(handler)
 
 
-def declare_event(event, **params):
+def declare_event(event: str, **params: str) -> None:
     """Declare an event that the caller will emit later, with kwarg names as
     the event argument names, and values as the descriptions."""
     assert event not in _events
     _events[event] = params
 
 
-def emit_event(event, **params):
+def emit_event(event: str, **params: Any) -> None:
     """Emit an event that was previously declared, and call all the registered
     handlers."""
     assert event in _events
@@ -46,5 +52,5 @@ def emit_event(event, **params):
             traceback.print_exc()
 
 
-def get_events_info():
+def get_events_info() -> dict[str, dict[str, str]]:
     return _events.copy()

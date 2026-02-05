@@ -43,6 +43,10 @@ disallow_untyped_defs = false
 disallow_incomplete_defs = false
 
 [[tool.mypy.overrides]]
+module = ["event", "mbox", "mod", "schema"]
+disallow_untyped_defs = true
+
+[[tool.mypy.overrides]]
 module = [
     "compynator.*",
     "coreapi.*",
