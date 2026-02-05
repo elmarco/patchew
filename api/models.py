@@ -7,36 +7,45 @@
 #
 # This work is licensed under the MIT License.  Please see the LICENSE file or
 # http://opensource.org/licenses/MIT.
+
+from __future__ import annotations
+
 import datetime
 import email
+import email.parser
+import lzma
 import quopri
 import re
+from typing import TYPE_CHECKING, Any, Iterator, Optional, Union
 
+from django.contrib.auth.models import User
 from django.core import validators
 from django.db import models
-from django.db.models import Q, JSONField
-from django.contrib.auth.models import User
+from django.db.models import JSONField, Q, QuerySet
+from django.http import HttpRequest
 from django.urls import reverse
 from django.utils import timezone
-import lzma
 
+import mod
+from event import declare_event, emit_event
 from mbox import MboxMessage, decode_payload
 from patchew.tags import lines_iter
-from event import emit_event, declare_event
-import mod
+
+if TYPE_CHECKING:
+    from mod import PatchewModule
 
 
 class LogEntry(models.Model):
     data_xz = models.BinaryField()
 
     @property
-    def data(self):
+    def data(self) -> str:
         if not hasattr(self, "_data"):
             self._data = lzma.decompress(self.data_xz).decode("utf-8")
         return self._data
 
     @data.setter
-    def data(self, value):
+    def data(self, value: str) -> None:
         self._data = value
         self.data_xz = lzma.compress(value.encode("utf-8"))
 
@@ -72,22 +81,22 @@ class Result(models.Model):
             models.Index(fields=["status", "name", "project"]),
         ]
 
-    def is_success(self):
+    def is_success(self) -> bool:
         return self.status == self.SUCCESS
 
-    def is_failure(self):
+    def is_failure(self) -> bool:
         return self.status == self.FAILURE
 
-    def is_completed(self):
+    def is_completed(self) -> bool:
         return self.is_success() or self.is_failure()
 
-    def is_pending(self):
+    def is_pending(self) -> bool:
         return self.status == self.PENDING
 
-    def is_running(self):
+    def is_running(self) -> bool:
         return self.status == self.RUNNING
 
-    def save(self, *args, **kwargs):
+    def save(self, *args: Any, **kwargs: Any) -> None:
         self.last_update = timezone.now()
         old_result = Result.objects.filter(pk=self.pk).first()
         old_status = old_result.status if old_result else None
@@ -103,32 +112,32 @@ class Result(models.Model):
         emit_event("ResultUpdate", obj=self.obj, old_status=old_status, result=self)
 
     @staticmethod
-    def renderer_from_name(name):
+    def renderer_from_name(name: str) -> Optional[PatchewModule]:
         found = re.match("^[^.]*", name)
         return mod.get_module(found.group(0)) if found else None
 
     @property
-    def renderer(self):
+    def renderer(self) -> Optional[PatchewModule]:
         return Result.renderer_from_name(self.name)
 
     @property
-    def obj(self):
+    def obj(self) -> Optional[Union[Project, Message]]:
         return None
 
-    def render(self):
+    def render(self) -> Optional[str]:
         if self.renderer is None:
             return None
         return self.renderer.render_result(self)
 
     @property
-    def log(self):
+    def log(self) -> Optional[str]:
         if self.log_entry is None:
             return None
         else:
             return self.log_entry.data
 
     @log.setter
-    def log(self, value):
+    def log(self, value: Optional[str]) -> None:
         if value is None:
             self.log_entry = None
             return
@@ -139,10 +148,12 @@ class Result(models.Model):
         if self.log_entry is None:
             self.log_entry = entry
 
-    def get_log_url(self, request=None, html=False):
+    def get_log_url(
+        self, request: Optional[HttpRequest] = None, html: bool = False
+    ) -> Optional[str]:
         return None
 
-    def __str__(self):
+    def __str__(self) -> str:
         return "%s (%s)" % (self.name, self.status)
 
 
@@ -203,44 +214,44 @@ class Project(models.Model):
     config = JSONField(default=dict)
     properties = JSONField(default=dict)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
 
     @classmethod
-    def has_project(self, project):
-        return self.objects.filter(name=project).exists()
+    def has_project(cls, project: str) -> bool:
+        return cls.objects.filter(name=project).exists()
 
-    def save(self, *args, **kwargs):
+    def save(self, *args: Any, **kwargs: Any) -> None:
         old_project = Project.objects.filter(pk=self.pk).first()
         old_config = old_project.config if old_project else None
         super().save(*args, **kwargs)
         if old_config != self.config:
             emit_event("SetProjectConfig", obj=self)
 
-    def get_property(self, prop, default=None):
+    def get_property(self, prop: str, default: Any = None) -> Any:
         x = self.properties
         *path, last = prop.split(".")
         for item in path:
-            if not item in x:
+            if item not in x:
                 return default
             x = x[item]
         return x.get(last, default)
 
-    def delete_property(self, prop):
+    def delete_property(self, prop: str) -> None:
         x = self.properties
         *path, last = prop.split(".")
         for item in path:
-            if not item in x:
+            if item not in x:
                 return
             x = x[item]
-        if not last in x:
+        if last not in x:
             return
         old_val = x[last]
         del x[last]
         self.save()
         emit_event("SetProperty", obj=self, name=prop, value=None, old_value=old_val)
 
-    def set_property(self, prop, value):
+    def set_property(self, prop: str, value: Any) -> None:
         if value is None:
             self.delete_property(prop)
             return
@@ -253,10 +264,11 @@ class Project(models.Model):
         self.save()
         emit_event("SetProperty", obj=self, name=prop, value=value, old_value=old_val)
 
-    def total_series_count(self):
-        return Message.objects.series_heads(project=self.name).count()
+    def total_series_count(self) -> int:
+        heads = Message.objects.series_heads(project=self.name)
+        return heads.count() if heads is not None else 0
 
-    def maintained_by(self, user):
+    def maintained_by(self, user: User) -> bool:
         if user.is_anonymous:
             return False
         if user.is_superuser:
@@ -265,20 +277,23 @@ class Project(models.Model):
             return True
         return False
 
-    def get_mailing_lists(self):
+    def get_mailing_lists(self) -> list[str]:
         r = self.mailing_list.split()
         return [x.rstrip(",;") for x in r]
 
-    def recognizes(self, m):
+    def recognizes(self, m: MboxMessage) -> bool:
         """Test if @m is considered a message in this project"""
         addr_ok = False
-        for name, addr in m.get_to() + m.get_cc():
+        to_addrs = m.get_to(text=False)
+        cc_addrs = m.get_cc(text=False)
+        assert isinstance(to_addrs, list) and isinstance(cc_addrs, list)
+        for name, addr in to_addrs + cc_addrs:
             if addr in self.get_mailing_lists():
                 addr_ok = True
                 break
         if addr_ok:
             for t in self.prefix_tags.split():
-                found = False
+                found: Any = False
                 if t.startswith("!"):
                     t = t[1:]
                     inversed = True
@@ -298,11 +313,11 @@ class Project(models.Model):
             return True
         return False
 
-    def get_subprojects(self):
+    def get_subprojects(self) -> QuerySet[Project]:
         return Project.objects.filter(parent_project=self)
 
     @classmethod
-    def get_project_ids_by_id(cls, id):
+    def get_project_ids_by_id(cls, id: int) -> list[int]:
         q = cls.objects.filter(Q(id=id) | Q(parent_project__id=id)).values_list("id")
         # Force execution of the query.  PostgreSQL sometimes (but not always...)
         # sees the subquery and does not use the (project, topic, date) index;
@@ -312,22 +327,23 @@ class Project(models.Model):
         return [x[0] for x in list(q)]
 
     @classmethod
-    def get_project_ids_by_name(cls, name):
+    def get_project_ids_by_name(cls, name: str) -> list[int]:
         q = cls.objects.filter(Q(name=name) | Q(parent_project__name=name)).values_list(
             "id"
         )
         return [x[0] for x in list(q)]
 
-    def get_project_head(self):
-        return self.get_property("git.head")
+    def get_project_head(self) -> Optional[str]:
+        head: Optional[str] = self.get_property("git.head")
+        return head
 
-    def set_project_head(self, new_head):
+    def set_project_head(self, new_head: str) -> None:
         self.set_property("git.head", new_head)
 
     project_head = property(get_project_head, set_project_head)
 
-    def series_update(self, message_ids):
-        updated_series = []
+    def series_update(self, message_ids: list[str]) -> int:
+        updated_series: list[Message] = []
         for msgid in message_ids:
             if msgid.startswith("<") and msgid.endswith(">"):
                 msgid = msgid[1:-1]
@@ -349,7 +365,7 @@ class Project(models.Model):
                 series.set_merged()
         return len(updated_series)
 
-    def create_result(self, **kwargs):
+    def create_result(self, **kwargs: Any) -> ProjectResult:
         return ProjectResult(project=self, **kwargs)
 
     # Because Result's project field is used also for MessageResults (in which
@@ -358,16 +374,18 @@ class Project(models.Model):
     # too.  Instead, this property returns a queryset of ProjectResults for
     # this project.
     @property
-    def results(self):
+    def results(self) -> QuerySet[ProjectResult]:
         return ProjectResult.objects.filter(project=self)
 
 
 class ProjectResult(Result):
     @property
-    def obj(self):
+    def obj(self) -> Project:
         return self.project
 
-    def get_log_url(self, request=None, html=False):
+    def get_log_url(
+        self, request: Optional[HttpRequest] = None, html: bool = False
+    ) -> Optional[str]:
         if not self.is_completed():
             return None
         log_url = reverse(
@@ -414,12 +432,14 @@ declare_event(
 )
 
 
-class MessageManager(models.Manager):
+class MessageManager(models.Manager["Message"]):
     class DuplicateMessageError(Exception):
         pass
 
-    def project_messages(self, project):
-        po = None
+    def project_messages(
+        self, project: Union[Project, str, int]
+    ) -> Optional[QuerySet[Message]]:
+        po: Optional[Project] = None
         if isinstance(project, Project):
             po = project
         elif isinstance(project, str):
@@ -434,7 +454,9 @@ class MessageManager(models.Manager):
         q = q.filter(project__pk__in=ids)
         return q
 
-    def series_heads(self, project=None):
+    def series_heads(
+        self, project: Optional[Union[Project, str, int]] = None
+    ) -> Optional[QuerySet[Message]]:
         if project:
             q = self.project_messages(project)
             if q is None:
@@ -443,19 +465,25 @@ class MessageManager(models.Manager):
             q = self.get_queryset()
         return q.filter(topic__isnull=False).prefetch_related("project")
 
-    def find_series(self, message_id, project=None):
+    def find_series(
+        self, message_id: str, project: Optional[Union[Project, str, int]] = None
+    ) -> Optional[Message]:
         heads = self.series_heads(project)
         if heads is None:
             return None
         return heads.filter(message_id=message_id).first()
 
-    def find_message(self, message_id, project):
+    def find_message(
+        self, message_id: str, project: Union[Project, str, int]
+    ) -> Optional[Message]:
         messages = self.project_messages(project)
         if messages is None:
             return None
         return messages.filter(message_id=message_id).first()
 
-    def find_series_from_tag(self, tag, project):
+    def find_series_from_tag(
+        self, tag: str, project: Union[Project, str, int]
+    ) -> Optional[Message]:
         try:
             colon = tag.index(":")
         except ValueError:
@@ -465,10 +493,10 @@ class MessageManager(models.Manager):
             msgid = msgid[1:-1]
         return self.find_series(msgid, project)
 
-    def patches(self):
+    def patches(self) -> QuerySet[Message]:
         return self.get_queryset().filter(is_patch=True)
 
-    def update_series(self, msg):
+    def update_series(self, msg: Message) -> None:
         """Update the series' record to which @msg is replying"""
         s = msg.get_series_head()
         if not s:
@@ -496,13 +524,13 @@ class MessageManager(models.Manager):
         if not find:
             s.set_complete()
 
-    def delete_subthread(self, msg):
+    def delete_subthread(self, msg: Message) -> None:
         for r in msg.get_replies():
             self.delete_subthread(r)
         msg.delete()
 
-    def create(self, project, **validated_data):
-        mbox = validated_data.pop("mbox")
+    def create(self, project: Project, **validated_data: Any) -> Message:  # type: ignore[override]
+        mbox: str = validated_data.pop("mbox")
         m = MboxMessage(mbox)
         msg = Message.objects.filter(
             message_id=m.get_message_id(), project=project
@@ -527,28 +555,38 @@ class MessageManager(models.Manager):
         self.update_series(msg)
         return msg
 
-    def add_message_from_mbox(self, mbox, user, project_name=None):
-        def find_message_projects(m):
+    def add_message_from_mbox(
+        self, mbox: str, user: User, project_name: Optional[str] = None
+    ) -> list[Project]:
+        def find_message_projects(m: MboxMessage) -> list[Project]:
             return [p for p in Project.objects.all() if p.recognizes(m)]
 
         m = MboxMessage(mbox)
         msgid = m.get_message_id()
+        date = m.get_date()
+        assert msgid is not None, "Message has no Message-ID"
+        assert isinstance(date, datetime.datetime), "Message has no valid Date"
         if project_name:
             projects = [Project.objects.get(name=project_name)]
         else:
             projects = find_message_projects(m)
         stripped_subject = m.get_subject(strip_tags=True)
         is_series_head = m.is_series_head()
+        sender = m.get_from(text=False)
+        assert isinstance(sender, tuple)
+        to_addrs = m.get_to(text=False)
+        cc_addrs = m.get_cc(text=False)
+        assert isinstance(to_addrs, list) and isinstance(cc_addrs, list)
         for p in projects:
             msg = Message(
                 message_id=msgid,
                 in_reply_to=m.get_in_reply_to() or "",
-                date=m.get_date(),
+                date=date,
                 subject=m.get_subject(),
                 stripped_subject=stripped_subject,
                 version=m.get_version(),
-                sender=m.get_from(),
-                recipients=m.get_to() + m.get_cc(),
+                sender=list(sender),
+                recipients=to_addrs + cc_addrs,
                 prefixes=m.get_prefixes(),
                 topic=(
                     Topic.objects.for_stripped_subject(stripped_subject)
@@ -568,7 +606,7 @@ class MessageManager(models.Manager):
         return projects
 
 
-def HeaderFieldModel(**args):
+def HeaderFieldModel(**args: Any) -> models.CharField[str, str]:
     return models.CharField(max_length=4096, **args)
 
 
@@ -591,7 +629,7 @@ class QueuedSeries(models.Model):
             models.Index(fields=["user", "message"]),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return (
             '"'
             + self.message.subject
@@ -604,8 +642,8 @@ class QueuedSeries(models.Model):
         )
 
 
-class TopicManager(models.Manager):
-    def for_stripped_subject(self, stripped_subject):
+class TopicManager(models.Manager["Topic"]):
+    def for_stripped_subject(self, stripped_subject: str) -> Topic:
         q = (
             Message.objects.filter(
                 stripped_subject=stripped_subject, topic__isnull=False
@@ -623,12 +661,12 @@ class TopicManager(models.Manager):
 
 
 class Topic(models.Model):
-    objects = TopicManager()
+    objects: TopicManager = TopicManager()
     latest = models.ForeignKey(
         "Message", on_delete=models.SET_NULL, null=True, related_name="+"
     )
 
-    def merge_with(self, superseded):
+    def merge_with(self, superseded: Topic) -> None:
         if self == superseded:
             return
         Message.objects.filter(topic=self).update(topic=superseded)
@@ -688,24 +726,28 @@ class Message(models.Model):
     maintainers = JSONField(default=list)
     properties = JSONField(default=dict)
 
-    def get_mbox_obj(self):
+    def get_mbox_obj(self) -> MboxMessage:
         if not hasattr(self, "_mbox_obj"):
             self._mbox_obj = MboxMessage(self.mbox)
         return self._mbox_obj
 
-    def get_mbox(self):
+    def get_mbox(self) -> str:
         if not hasattr(self, "_mbox_decoded"):
             self._mbox_decoded = str(self.mbox_bytes, "utf-8")
         return self._mbox_decoded
 
     mbox = property(get_mbox)
 
-    def _get_mbox_with_tags(self, series_tags=[]):
-        def mbox_with_tags_iter(mbox, tags):
+    def _get_mbox_with_tags(self, series_tags: Optional[set[str]] = None) -> bytes:
+        if series_tags is None:
+            series_tags = set()
+
+        def mbox_with_tags_iter(mbox: str, tags: set[str]) -> Iterator[str]:
             regex = "^[-A-Za-z]*:"
-            old_tags = set()
+            old_tags: set[str] = set()
             lines = lines_iter(mbox)
             need_minusminusminus = False
+            line = ""
             for line in lines:
                 if line.startswith("---"):
                     need_minusminusminus = True
@@ -727,8 +769,9 @@ class Message(models.Model):
             yield from lines
 
         mbox = self.get_mbox()
-        msg = email.message_from_string(mbox)
+        msg = email.parser.Parser().parsestr(mbox)
         container = msg.get_payload(0) if msg.is_multipart() else msg
+        assert isinstance(container, email.message.Message)
         if container.get_content_type() != "text/plain":
             return msg.as_bytes(unixfrom=True)
 
@@ -739,14 +782,14 @@ class Message(models.Model):
             container.replace_header("Content-Transfer-Encoding", "quoted-printable")
         except KeyError:
             msg.add_header("Content-Transfer-Encoding", "quoted-printable")
-        payload = "\n".join(
+        payload_str = "\n".join(
             mbox_with_tags_iter(payload, set(self.tags).union(series_tags))
         )
-        payload = quopri.encodestring(payload.encode("utf-8"))
-        container.set_payload(payload, charset="utf-8")
+        payload_bytes = quopri.encodestring(payload_str.encode("utf-8"))
+        container.set_payload(payload_bytes, charset="utf-8")
         return msg.as_bytes(unixfrom=True)
 
-    def get_mboxes_with_tags(self):
+    def get_mboxes_with_tags(self) -> Optional[list[bytes]]:
         if not self.is_patch:
             if not self.is_complete:
                 return None
@@ -756,15 +799,17 @@ class Message(models.Model):
             messages = [self]
             series_tags = set()
 
-        mbox_list = []
+        mbox_list: list[bytes] = []
         for message in messages:
             mbox_list.append(message._get_mbox_with_tags(series_tags))
         return mbox_list
 
-    def get_mbox_with_tags(self):
-        return b"\n".join(self.get_mboxes_with_tags())
+    def get_mbox_with_tags(self) -> bytes:
+        mboxes = self.get_mboxes_with_tags()
+        assert mboxes is not None
+        return b"\n".join(mboxes)
 
-    def get_num(self):
+    def get_num(self) -> tuple[int, int]:
         assert self.is_patch or self.is_series_head
         cur, total = 1, 1
         for tag in self.prefixes:
@@ -779,17 +824,17 @@ class Message(models.Model):
                     pass
         return cur, total
 
-    def get_reply(self, message_id):
+    def get_reply(self, message_id: str) -> Message:
         r = Message.objects.get(project=self.project, message_id=message_id)
         assert r.in_reply_to == self.message_id
         return r
 
-    def get_replies(self):
+    def get_replies(self) -> QuerySet[Message]:
         return Message.objects.filter(
             project=self.project, in_reply_to=self.message_id
         ).order_by("patch_num")
 
-    def get_in_reply_to_message(self):
+    def get_in_reply_to_message(self) -> Optional[Message]:
         if not self.in_reply_to:
             return None
         return Message.objects.filter(
@@ -797,18 +842,18 @@ class Message(models.Model):
         ).first()
 
     @property
-    def is_series_head(self):
+    def is_series_head(self) -> bool:
         return self.topic_id is not None
 
-    def get_series_head(self):
-        s = self
+    def get_series_head(self) -> Optional[Message]:
+        s: Optional[Message] = self
         while s:
             if s.is_series_head:
                 return s
             s = s.get_in_reply_to_message()
         return None
 
-    def get_patches(self):
+    def get_patches(self) -> Union[list[Message], QuerySet[Message]]:
         if not self.is_series_head:
             raise Exception("Can not get patches for a non-series message")
         c, n = self.get_num()
@@ -820,7 +865,7 @@ class Message(models.Model):
             .order_by("patch_num")
         )
 
-    def refresh_num_patches(self):
+    def refresh_num_patches(self) -> None:
         c, n = self.get_num()
         if c == n and self.is_patch:
             self.num_patches = 1
@@ -832,41 +877,41 @@ class Message(models.Model):
             )
         self.save()
 
-    def get_total_patches(self):
+    def get_total_patches(self) -> int:
         num = self.get_num() or (1, 1)
         return num[1] or 1
 
-    def get_num_patches(self):
+    def get_num_patches(self) -> int:
         if not self.is_series_head:
             raise Exception("Can not get patches for a non-series message")
         if self.num_patches == -1:
             self.refresh_num_patches()
         return self.num_patches
 
-    def get_property(self, prop, default=None):
+    def get_property(self, prop: str, default: Any = None) -> Any:
         x = self.properties
         *path, last = prop.split(".")
         for item in path:
-            if not item in x:
+            if item not in x:
                 return default
             x = x[item]
         return x.get(last, default)
 
-    def delete_property(self, prop):
+    def delete_property(self, prop: str) -> None:
         x = self.properties
         *path, last = prop.split(".")
         for item in path:
-            if not item in x:
+            if item not in x:
                 return
             x = x[item]
-        if not last in x:
+        if last not in x:
             return
         old_val = x[last]
         del x[last]
         self.save()
         emit_event("SetProperty", obj=self, name=prop, value=None, old_value=old_val)
 
-    def set_property(self, prop, value):
+    def set_property(self, prop: str, value: Any) -> None:
         if value is None:
             self.delete_property(prop)
             return
@@ -879,13 +924,15 @@ class Message(models.Model):
         self.save()
         emit_event("SetProperty", obj=self, name=prop, value=value, old_value=old_val)
 
-    def get_sender_addr(self):
-        return self.sender[1]
+    def get_sender_addr(self) -> str:
+        addr: str = self.sender[1]
+        return addr
 
-    def get_sender_name(self):
-        return self.sender[0]
+    def get_sender_name(self) -> str:
+        name: str = self.sender[0]
+        return name
 
-    def get_asctime(self):
+    def get_asctime(self) -> str:
         d = self.date
         wday = d.weekday() + 1
         return "%s %s %d %d:%02d:%02d %s" % (
@@ -898,19 +945,19 @@ class Message(models.Model):
             d.year,
         )
 
-    def get_last_reply_date(self):
+    def get_last_reply_date(self) -> datetime.datetime:
         return self.last_reply_date or self.date
 
-    def get_body(self):
+    def get_body(self) -> str:
         return self.get_mbox_obj().get_body()
 
-    def get_preview(self, maxchar=1000):
+    def get_preview(self, maxchar: int = 1000) -> str:
         return self.get_mbox_obj().get_preview()
 
-    def get_diff_stat(self):
+    def get_diff_stat(self) -> Optional[str]:
         if not self.is_series_head:
             return None
-        cur = []
+        cur: list[str] = []
         patterns = [
             r"\S*\s*\|\s*[0-9]*( \+*-*)?$",
             r"\S*\s*\|\s*Bin",
@@ -923,7 +970,7 @@ class Message(models.Model):
             r"copy .*\([0-9]+%\)$",
             r"rewrite .*\([0-9]+%\)$",
         ]
-        ret = []
+        ret: list[str] = []
         for l in self.get_body().splitlines():
             line = l.strip()
             for p in patterns:
@@ -937,7 +984,7 @@ class Message(models.Model):
                     break
         return "\n".join(ret)
 
-    def get_message_view_url(self):
+    def get_message_view_url(self) -> str:
         assert self.is_patch or self.is_series_head
         if self.is_series_head:
             return reverse(
@@ -954,28 +1001,28 @@ class Message(models.Model):
                 },
             )
 
-    def get_alternative_revisions(self):
+    def get_alternative_revisions(self) -> QuerySet[Message]:
         assert self.is_series_head
         return Message.objects.filter(project=self.project, topic=self.topic)
 
-    def set_complete(self):
+    def set_complete(self) -> None:
         if self.is_complete:
             return
         self.is_complete = True
         self.save()
         emit_event("SeriesComplete", project=self.project, series=self)
 
-    def set_merged(self):
+    def set_merged(self) -> None:
         if self.is_merged:
             return
         self.is_merged = True
         self.save()
         emit_event("SeriesMerged", project=self.project, series=self)
 
-    def create_result(self, **kwargs):
+    def create_result(self, **kwargs: Any) -> MessageResult:
         return MessageResult(message=self, project=self.project, **kwargs)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.project.name + "/" + self.subject
 
     class Meta:
@@ -998,10 +1045,12 @@ class MessageResult(Result):
     )
 
     @property
-    def obj(self):
+    def obj(self) -> Message:
         return self.message
 
-    def get_log_url(self, request=None, html=False):
+    def get_log_url(
+        self, request: Optional[HttpRequest] = None, html: bool = False
+    ) -> Optional[str]:
         if not self.is_completed():
             return None
         log_url = reverse(
@@ -1025,7 +1074,7 @@ class Module(models.Model):
     name = models.CharField(max_length=128, unique=True)
     config = models.TextField(blank=True)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
 
 
@@ -1037,5 +1086,5 @@ class WatchedQuery(models.Model):
     )
     query = models.TextField(blank=False, help_text="Watched query")
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.query + " for user " + self.user.username

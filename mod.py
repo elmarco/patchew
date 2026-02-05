@@ -52,6 +52,9 @@ class PatchewModule:
     default_config: str = ""  # The default config string
     project_config_schema: Optional[schema.ArraySchema] = None
 
+    def render_result(self, result: Any) -> Optional[str]:
+        return None
+
     def get_model(self) -> Module:
         # ALways read from DB to accept configuration update in-flight
         return _module_init_config(self.__class__)
