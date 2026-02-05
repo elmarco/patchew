@@ -235,10 +235,10 @@ class TestingModule(PatchewModule):
     @method_decorator(www_authenticated_op)
     def www_view_project_testing_reset(self, request, project):
         obj = Project.objects.filter(name=project).first()
-        if not obj.maintained_by(request.user):
-            raise PermissionDenied()
         if not obj:
             raise Http404("Not found: " + project)
+        if not obj.maintained_by(request.user):
+            raise PermissionDenied()
         self.clear_and_start_testing(obj, request.POST.get("test", ""))
 
     @method_decorator(www_authenticated_op)
