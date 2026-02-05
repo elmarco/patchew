@@ -122,7 +122,7 @@ class SearchFalse(SearchExpression):
         return Q(pk=None)
 
     def __invert__(self):
-        return SearchTrue(self)
+        return SearchTrue()
 
     def __or__(self, rhs):
         return rhs
@@ -133,7 +133,7 @@ class SearchTrue(SearchExpression):
         return Q()
 
     def __invert__(self):
-        return SearchFalse(self)
+        return SearchFalse()
 
     def __and__(self, rhs):
         return rhs
