@@ -8,31 +8,36 @@
 # This work is licensed under the MIT License.  Please see the LICENSE file or
 # http://opensource.org/licenses/MIT.
 
-import contextlib
-import logging
-import os
-import sys
+from __future__ import annotations
+
 import argparse
 import configparser
-import json
-import urllib.request, urllib.parse, urllib.error
-import subprocess
-import tempfile
-import shutil
-import traceback
+import contextlib
 import datetime
-import time
-import hashlib
 import fcntl
+import hashlib
+import json
+import logging
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import traceback
+import urllib.error
+import urllib.parse
+import urllib.request
+from typing import IO, Any, Optional
 
-TOKEN_FILENAME = os.path.expanduser("~/.patchew.token")
+TOKEN_FILENAME: str = os.path.expanduser("~/.patchew.token")
 
 
 class APIError(Exception):
     pass
 
 
-def git_head():
+def git_head() -> str:
     a = str(os.environ.get("PATCHEW_TAG"))
     if a:
         if a.startswith("tags/"):
@@ -42,7 +47,7 @@ def git_head():
     return a or subprocess.check_output(["git", "rev-parse", "HEAD"]).decode().strip()
 
 
-def git_fetch_into_cache(remote, head, logf=sys.stdout):
+def git_fetch_into_cache(remote: str, head: str, logf: IO[Any] = sys.stdout) -> str:
     cache_repo = os.path.join(
         os.path.expanduser("~/.cache/patchew-git-cache"),
         "".join([x for x in remote if x.isalnum()])
@@ -90,7 +95,9 @@ def git_fetch_into_cache(remote, head, logf=sys.stdout):
     return cache_repo
 
 
-def git_clone_repo(clone, remote, head, logf=sys.stdout):
+def git_clone_repo(
+    clone: str, remote: str, head: str, logf: IO[Any] = sys.stdout
+) -> None:
     cache_repo = git_fetch_into_cache(remote, head, logf)
     clone_cmd = ["git", "clone", "-q", cache_repo, clone]
     subprocess.check_call(clone_cmd, stderr=logf, stdout=logf)
@@ -121,7 +128,7 @@ def git_clone_repo(clone, remote, head, logf=sys.stdout):
     )
 
 
-def http_get(url):
+def http_get(url: str) -> bytes:
     logging.debug("http get: " + url)
     return urllib.request.urlopen(url).read()
 
@@ -129,13 +136,15 @@ def http_get(url):
 class SubCommand:
     """Base class of subcommand"""
 
-    help = ""
-    want_argv = False  # Whether the command accepts extra arguments
+    name: str = ""
+    help: str = ""
+    want_argv: bool = False  # Whether the command accepts extra arguments
+    base_url: str = ""
 
-    def __init__(self):
-        self.tokens = None
+    def __init__(self) -> None:
+        self.tokens: Optional[dict[str, str]] = None
 
-    def load_api_tokens(self):
+    def load_api_tokens(self) -> None:
         self.tokens = {}
         try:
             with open(TOKEN_FILENAME, "r") as f:
@@ -148,13 +157,14 @@ class SubCommand:
         except IOError:
             pass
 
-    def save_api_tokens(self):
+    def save_api_tokens(self) -> None:
         if self.tokens is None:
             self.load_api_tokens()
 
         fd, tmp_path = tempfile.mkstemp(dir=os.path.dirname(TOKEN_FILENAME) or ".")
         try:
             with os.fdopen(fd, "w") as f:
+                assert self.tokens is not None
                 for server, token in self.tokens.items():
                     print(server, token, file=f)
             os.replace(tmp_path, TOKEN_FILENAME)
@@ -164,13 +174,13 @@ class SubCommand:
 
     def rest_api_do(
         self,
-        url_cmd,
-        request_method="get",
-        query=None,
-        content_type=None,
-        data=None,
-        authenticate=None,
-    ):
+        url_cmd: str,
+        request_method: str = "get",
+        query: Optional[dict[str, Any]] = None,
+        content_type: Optional[str] = None,
+        data: Optional[str] = None,
+        authenticate: Optional[bool] = None,
+    ) -> Any:
         if self.tokens is None:
             self.load_api_tokens()
         if authenticate is None:
@@ -201,6 +211,7 @@ class SubCommand:
             )
             if content_type is not None:
                 req.add_header("Content-Type", content_type)
+            assert self.tokens is not None
             if authenticate and self.base_url in self.tokens:
                 req.add_header("Authorization", "Token " + self.tokens[self.base_url])
             try:
@@ -221,19 +232,20 @@ class SubCommand:
             r = None
         return r
 
-    def do(self, args, argv):
+    def do(self, args: argparse.Namespace, argv: list[str]) -> Optional[int]:
         """Do command"""
         print("Not implemented")
+        return None
 
 
 class LoginCommand(SubCommand):
     name = "login"
 
-    def arguments(self, parser):
+    def arguments(self, parser: argparse.ArgumentParser) -> None:
         parser.add_argument("username", type=str, help="username for login")
         parser.add_argument("password", nargs="?", type=str, help="password for login")
 
-    def do(self, args, argv):
+    def do(self, args: argparse.Namespace, argv: list[str]) -> int:
         import getpass
 
         try:
@@ -242,6 +254,7 @@ class LoginCommand(SubCommand):
             if not args.password:
                 return 1
             self.load_api_tokens()
+            assert self.tokens is not None
             if self.base_url in self.tokens:
                 del self.tokens[self.base_url]
             r = self.rest_api_do(
@@ -261,7 +274,7 @@ class LoginCommand(SubCommand):
 class LogoutCommand(SubCommand):
     name = "logout"
 
-    def do(self, args, argv):
+    def do(self, args: argparse.Namespace, argv: list[str]) -> int:
         self.rest_api_do(url_cmd="users/logout", request_method="post")
         return 0
 
@@ -270,19 +283,18 @@ class DeleteCommand(SubCommand):
     name = "delete"
     want_argv = True
 
-    def arguments(self, parser):
+    def arguments(self, parser: argparse.ArgumentParser) -> None:
         parser.add_argument(
             "--all", "-a", action="store_true", help="Delete all messages"
         )
 
-    def do(self, args, argv):
+    def do(self, args: argparse.Namespace, argv: list[str]) -> int:
         if not argv and not args.all:
             print("Must specify --all to delete all patches")
             return 1
         if argv and args.all:
             print("--all cannot be specified together with search terms")
             return 1
-        series_list = []
         query = {"q": " ".join(argv)} if len(argv) else None
         series_resp = self.rest_api_do("series", query=query)
         series_list = series_resp["results"]
@@ -296,7 +308,7 @@ class ImportCommand(SubCommand):
     name = "import"
     want_argv = True
 
-    def arguments(self, parser):
+    def arguments(self, parser: argparse.ArgumentParser) -> None:
         parser.add_argument("file", nargs="*", type=str, help="object to list")
         parser.add_argument(
             "--known-flag-dir",
@@ -306,12 +318,13 @@ class ImportCommand(SubCommand):
                             to mark messages as 'imported' and skip them next time""",
         )
 
-    def do(self, args, argv):
-        projects = set()
-        import mailbox, email
+    def do(self, args: argparse.Namespace, argv: list[str]) -> int:
+        projects: set[str] = set()
+        import email
+        import mailbox
 
-        def call_import(mo):
-            ff = None
+        def call_import(mo: Any) -> None:
+            ff: Optional[str] = None
             if args.known_flag_dir:
                 ff = os.path.join(
                     args.known_flag_dir,
@@ -338,7 +351,7 @@ class ImportCommand(SubCommand):
             if ff:
                 open(ff, "wb").close()
 
-        def import_one(fn):
+        def import_one(fn: str) -> None:
             if os.path.isdir(fn):
                 for p in os.listdir(fn):
                     import_one(os.path.join(fn, p))
@@ -366,11 +379,10 @@ class ImportCommand(SubCommand):
                         "The message was not imported to any project. Perhaps you're not logged in as an importer or maintainer"
                     )
                     r = 1
-            except:
+            except Exception:
                 print("Error in importing:", f)
                 traceback.print_exc()
                 r = 1
-                pass
         return r
 
 
@@ -378,7 +390,7 @@ class ProjectCommand(SubCommand):
     name = "project"
     want_argv = True
 
-    def list_projects(self, argv):
+    def list_projects(self, argv: list[str]) -> int:
         parser = argparse.ArgumentParser()
         parser.add_argument("--raw", action="store_true", help="Show raw json string")
         parser.add_argument(
@@ -398,14 +410,14 @@ class ProjectCommand(SubCommand):
                     print("  %s: %s" % (k, v))
         return 0
 
-    def show_project(self, argv):
+    def show_project(self, argv: list[str]) -> int:
         parser = argparse.ArgumentParser()
         parser.add_argument("name", nargs="+", help="The name of project to show info")
         args = parser.parse_args(argv)
         r = self.rest_api_do(url_cmd="projects", request_method="get")
         items = ["mailing_list", "prefix_tags", "url", "git", "description", "logo"]
         for p in r["results"]:
-            if not p["name"] in args.name:
+            if p["name"] not in args.name:
                 continue
             if len(args.name) > 1:
                 print(p["name"])
@@ -413,7 +425,7 @@ class ProjectCommand(SubCommand):
                 print("  %s: %s" % (k, p[k]))
         return 0
 
-    def add_project(self, argv):
+    def add_project(self, argv: list[str]) -> None:
         parser = argparse.ArgumentParser()
         parser.add_argument("name", help="Name of the project")
         parser.add_argument("--mailing-list", "-l", default="", help="Mailing list")
@@ -437,7 +449,7 @@ class ProjectCommand(SubCommand):
             data=json.dumps(data),
         )
 
-    def update_one_project(self, wd, project):
+    def update_one_project(self, wd: str, project: dict[str, Any]) -> None:
         if not project["git"]:
             logging.info("Project '%s' not configured", project["name"])
             return
@@ -460,14 +472,14 @@ class ProjectCommand(SubCommand):
             .strip()
         )
         logging.debug("new head: %s", new_head)
-        old_head = None
+        old_head: Optional[str] = None
         try:
             old_head = project["mirror"]["head"].strip()
             if old_head == new_head:
                 logging.info("no change since last update")
                 return
             commit_range = "%s..%s" % (old_head, new_head)
-        except:
+        except Exception:
             commit_range = new_head
 
         try:
@@ -481,7 +493,7 @@ class ProjectCommand(SubCommand):
                 .decode()
                 .splitlines()
             )
-        except:
+        except Exception:
             new_commits = [new_head]
         logging.debug("old head: %s", old_head)
         logging.debug("new commits: \n%s" % "\n".join(["  " + x for x in new_commits]))
@@ -492,9 +504,8 @@ class ProjectCommand(SubCommand):
         msgid_trailer = "Message-Id:".casefold()
         msgid_link_trailer = "Link: https://patch.msgid.link/".casefold()
         lore_link_trailer = "Link: https://lore.kernel.org/r/".casefold()
-        msgids = []
+        msgids: list[str] = []
         for x in output.splitlines():
-            words = x.split()
             header = x.casefold()
             if header.startswith(msgid_trailer):
                 msgids.append(x[11:].strip())
@@ -511,7 +522,7 @@ class ProjectCommand(SubCommand):
                     cwd=clone,
                 )
             except Exception as e:
-                logging.warn(
+                logging.warning(
                     "Failed to push the new head to patchew mirror: %s", str(e)
                 )
         url = project["resource_uri"] + "update_project_head/"
@@ -523,13 +534,13 @@ class ProjectCommand(SubCommand):
             data=json.dumps(data),
         )
 
-    def update_project(self, argv):
+    def update_project(self, argv: list[str]) -> None:
         parser = argparse.ArgumentParser()
         parser.add_argument("--name", "-n", help="Name of the project")
         args = parser.parse_args(argv)
         r = self.rest_api_do(url_cmd="projects", request_method="get")
         projects = [
-            p for p in r["results"] if p["name"] == args.name or args.name == None
+            p for p in r["results"] if p["name"] == args.name or args.name is None
         ]
         wd = tempfile.mkdtemp()
         logging.debug("TMPDIR: %s", wd)
@@ -539,21 +550,23 @@ class ProjectCommand(SubCommand):
         finally:
             shutil.rmtree(wd)
 
-    def do(self, args, argv):
+    def do(self, args: argparse.Namespace, argv: list[str]) -> Optional[int]:
         if argv:
             if argv[0] == "add":
-                return self.add_project(argv[1:])
+                self.add_project(argv[1:])
+                return 0
             elif argv[0] == "info":
                 return self.show_project(argv[1:])
             elif argv[0] == "update":
-                return self.update_project(argv[1:])
+                self.update_project(argv[1:])
+                return 0
         return self.list_projects(argv)
 
 
 class SearchCommand(SubCommand):
     name = "search"
 
-    def arguments(self, parser):
+    def arguments(self, parser: argparse.ArgumentParser) -> None:
         parser.add_argument(
             "--output", "-o", default="subject", type=str, help="Output fields"
         )
@@ -564,8 +577,8 @@ class SearchCommand(SubCommand):
         parser.add_argument("--offset", "-O", type=int, help="Offset")
         parser.add_argument("term", nargs="*", type=str)
 
-    def do(self, args, argv):
-        kwargs = {}
+    def do(self, args: argparse.Namespace, argv: list[str]) -> int:
+        kwargs: dict[str, Any] = {}
         if args.limit:
             kwargs["limit"] = args.limit
         kwargs["offset"] = args.offset or 0
@@ -594,8 +607,9 @@ class SearchCommand(SubCommand):
 class TesterCommand(SubCommand):
     name = "tester"
     want_argv = True
+    _lockfile: IO[str]
 
-    def arguments(self, parser):
+    def arguments(self, parser: argparse.ArgumentParser) -> None:
         parser.add_argument(
             "--print-capabilities",
             action="store_true",
@@ -628,7 +642,7 @@ class TesterCommand(SubCommand):
             "--no-wait", action="store_true", help="don't wait if nothing to test"
         )
 
-    def _make_script(self, wd, name, content):
+    def _make_script(self, wd: str, name: str, content: str) -> str:
         filename = os.path.join(wd, name)
         tf = open(filename, "w", encoding="utf-8")
         tf.write(content)
@@ -636,24 +650,30 @@ class TesterCommand(SubCommand):
         subprocess.check_output(["chmod", "+x", filename])
         return filename
 
-    def _refresh_capabilities(self, project):
+    def _refresh_capabilities(self, project: str) -> list[str]:
         wd = tempfile.mkdtemp()
-        project = self.rest_api_do("projects/by-name/%s" % project)
-        if not project or "testing_probes" not in project:
+        project_data = self.rest_api_do("projects/by-name/%s" % project)
+        if not project_data or "testing_probes" not in project_data:
             return []
-        ret = []
-        for name, val in project["testing_probes"].items():
+        ret: list[str] = []
+        for name, val in project_data["testing_probes"].items():
             script = self._make_script(wd, "probe", val)
             try:
                 if 0 == subprocess.call(
                     script, stdout=subprocess.PIPE, stderr=subprocess.PIPE
                 ):
                     ret.append(name)
-            except:
+            except Exception:
                 pass
         return ret
 
-    def test_one(self, name, project, no_clean_up, capabilities):
+    def test_one(
+        self,
+        name: Optional[str],
+        project: str,
+        no_clean_up: bool,
+        capabilities: list[str],
+    ) -> bool:
         r = self.rest_api_do(
             url_cmd="projects/by-name/%s/get-test" % project,
             request_method="post",
@@ -673,7 +693,6 @@ class TesterCommand(SubCommand):
         logf = open(
             os.path.join(wd, "log"), "w+", encoding="utf-8", newline="", errors="ignore"
         )
-        test_cmd = r["test"]["script"]
         script = r["test"]["script"].strip() + "\n"
         test_script = self._make_script(wd, "run", script)
         for k, v in r["identity"].items():
@@ -684,7 +703,7 @@ class TesterCommand(SubCommand):
         logf.write("=== TEST SCRIPT END ===\n")
         logf.write("\n")
         logf.flush()
-        rc = 1
+        rc: Optional[int] = 1
         is_timeout = False
         try:
             clone = os.path.join(wd, "src")
@@ -718,27 +737,27 @@ class TesterCommand(SubCommand):
             timeout = r["test"]["timeout"]
             while timeout <= 0 or time.time() - start_time < timeout:
                 rc = tp.poll()
-                if rc != None:
+                if rc is not None:
                     break
                 time.sleep(0.1)
             logf.write("=== OUTPUT END ===\n")
             logf.write("\n")
-            if rc == None:
+            if rc is None:
                 try:
                     tp.terminate()
                     start_time = time.time()
-                    while tp.poll() == None and time.time() - start_time < 10:
+                    while tp.poll() is None and time.time() - start_time < 10:
                         time.sleep(0.1)
                     tp.kill()
                     tp.wait()
-                except Exception as e:
+                except Exception:
                     traceback.print_exc(file=logf)
                 logf.write("Abort: command timeout (>%d seconds)" % timeout)
                 is_timeout = True
             else:
                 logf.write("Test command exited with code: %d" % rc)
             logf.flush()
-        except:
+        except Exception:
             traceback.print_exc(file=logf)
         finally:
             passed = rc == 0
@@ -746,7 +765,7 @@ class TesterCommand(SubCommand):
                 try:
                     logf.seek(0)
                     log = logf.read()
-                except:
+                except Exception:
                     log = "N/A. Internal error while reading log file\n"
                 print("  Result:", "Passed" if passed else "Failed")
                 logging.debug(log)
@@ -754,7 +773,7 @@ class TesterCommand(SubCommand):
                 prefixed = False
                 orig_log_size = len(log)
                 while max_size > 100000:
-                    json_data = {
+                    json_data: dict[str, Any] = {
                         "status": "success" if passed else "failure",
                         "data": {"head": r["head"], "is_timeout": is_timeout},
                         "log": str(log),
@@ -788,7 +807,7 @@ class TesterCommand(SubCommand):
                     shutil.rmtree(wd)
         return True
 
-    def _check_singleton(self, name):
+    def _check_singleton(self, name: str) -> None:
         lockfile = os.path.expanduser("~/.%s.lock" % name)
         self._lockfile = open(lockfile, "w+")
         try:
@@ -797,7 +816,7 @@ class TesterCommand(SubCommand):
             sys.stderr.write("Cannot lock " + lockfile + "\n")
             sys.exit(1)
 
-    def do(self, args, argv):
+    def do(self, args: argparse.Namespace, argv: list[str]) -> int:
         # Make sure git works
         projects = [x.strip() for x in args.project.split(",") if len(x.strip())]
         if not projects:
@@ -815,7 +834,7 @@ class TesterCommand(SubCommand):
         subprocess.check_output(["git", "version"])
         count = 0
         cap_refresh = 10
-        capabilities = {}
+        capabilities: dict[str, list[str]] = {}
         while True:
             progress = False
             for p in projects:
@@ -841,7 +860,7 @@ class TesterCommand(SubCommand):
 class GitlabPipelineCheckCommand(SubCommand):
     name = "gitlab-pipeline-check"
 
-    def arguments(self, parser):
+    def arguments(self, parser: argparse.ArgumentParser) -> None:
         parser.add_argument("--project", "-p", required=True)
         parser.add_argument("--head", "-H", type=str)
         parser.add_argument(
@@ -852,8 +871,10 @@ class GitlabPipelineCheckCommand(SubCommand):
             help="gitlab server addr",
         )
 
-    def _find_pipeline(self, pipelines, head):
-        candidate = None
+    def _find_pipeline(
+        self, pipelines: list[dict[str, Any]], head: str
+    ) -> Optional[dict[str, Any]]:
+        candidate: Optional[dict[str, Any]] = None
         for p in pipelines:
             if head in (p["sha"], p["ref"]):
                 if p["status"] == "skipped":
@@ -862,10 +883,10 @@ class GitlabPipelineCheckCommand(SubCommand):
                     return p
         return candidate
 
-    def print(self, *msgs):
+    def print(self, *msgs: Any) -> None:
         print("[%s]" % datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"), *msgs)
 
-    def do(self, args, argv):
+    def do(self, args: argparse.Namespace, argv: list[str]) -> int:
         head = args.head or git_head()
         gitlab = args.gitlab
         if gitlab.endswith("/"):
@@ -873,7 +894,7 @@ class GitlabPipelineCheckCommand(SubCommand):
 
         project_encoded = urllib.parse.quote(args.project, safe="")
         self.print("Looking up pipeline...")
-        p = None
+        p: Optional[dict[str, Any]] = None
         for page in range(10):
             url = "%s/api/v4/projects/%s/pipelines/?page=%d&per_page=100" % (
                 gitlab,
@@ -912,7 +933,7 @@ class GitlabPipelineCheckCommand(SubCommand):
         self.print_failed_jobs(gitlab, project_encoded, pid)
         return 1
 
-    def print_failed_jobs(self, gitlab, project_encoded, pid):
+    def print_failed_jobs(self, gitlab: str, project_encoded: str, pid: int) -> None:
         url = "%s/api/v4/projects/%s/pipelines/%d/jobs" % (gitlab, project_encoded, pid)
         p = json.loads(http_get(url))
         logging.debug(p)
@@ -932,7 +953,7 @@ class ApplyFailedException(Exception):
 class ApplyCommand(SubCommand):
     name = "apply"
 
-    def arguments(self, parser):
+    def arguments(self, parser: argparse.ArgumentParser) -> None:
         parser.add_argument("term", nargs="*", type=str)
         parser.add_argument(
             "-C", dest="repo", default=".", help="The path to the git repo"
@@ -987,7 +1008,7 @@ class ApplyCommand(SubCommand):
                             that start with the content of the argument.""",
         )
 
-    def _get_maintainers(self, repo, fname):
+    def _get_maintainers(self, repo: str, fname: str) -> list[str]:
         script = os.path.join(repo, "scripts/get_maintainer.pl")
         if not os.access(script, os.X_OK):
             return []
@@ -1010,12 +1031,22 @@ class ApplyCommand(SubCommand):
             # Only return entries in the form of "First Last <email@address.com>",
             # excluding list addresses
             return [x for x in lines if "<" in x and ">" in x]
-        except:
+        except Exception:
             return []
 
-    def _apply(self, repo, s, branch, force_branch, tag, logf=None, signoff=False):
+    def _apply(
+        self,
+        repo: str,
+        s: dict[str, Any],
+        branch: Optional[str],
+        force_branch: Optional[str],
+        tag: Optional[str],
+        logf: Optional[IO[Any]] = None,
+        signoff: bool = False,
+    ) -> IO[bytes]:
         msgid = s["message_id"]
-        bn = None
+        bn: Optional[str] = None
+        bo = ""
         if force_branch:
             bn = force_branch
             bo = "-B"
@@ -1027,10 +1058,9 @@ class ApplyCommand(SubCommand):
             subprocess.check_call(
                 ["git", "checkout", bo, bn], cwd=repo, stdout=logf, stderr=logf
             )
-        args = ["git", "am", "-m", "-3"]
+        git_args = ["git", "am", "-m", "-3"]
         if signoff:
-            args += ["-s"]
-        maintainers = set()
+            git_args += ["-s"]
         req = urllib.request.Request(s["mbox_uri"])
         resp = urllib.request.urlopen(req)
         respdata = resp.read()
@@ -1038,7 +1068,7 @@ class ApplyCommand(SubCommand):
         patchf.write(respdata)
         patchf.flush()
         if 0 != subprocess.call(
-            args + [patchf.name], cwd=repo, stdout=logf, stderr=logf
+            git_args + [patchf.name], cwd=repo, stdout=logf, stderr=logf
         ):
             raise ApplyFailedException()
         elif tag:
@@ -1050,7 +1080,14 @@ class ApplyCommand(SubCommand):
             )
         return patchf
 
-    def _push(self, repo, remote, tag, logf, push_options):
+    def _push(
+        self,
+        repo: str,
+        remote: str,
+        tag: str,
+        logf: IO[Any],
+        push_options: Optional[str],
+    ) -> None:
         subprocess.check_call(
             ["git", "remote", "add", "push_to", remote],
             cwd=repo,
@@ -1066,8 +1103,8 @@ class ApplyCommand(SubCommand):
         logging.debug(" ".join(cmd))
         subprocess.check_call(cmd, cwd=repo, stdout=logf, stderr=logf)
 
-    def _applier_mode(self, args):
-        applier_get_args = {"limit": 1}
+    def _applier_mode(self, args: argparse.Namespace) -> int:
+        applier_get_args: dict[str, Any] = {"limit": 1}
         if args.applier_target:
             applier_get_args["target_repo"] = args.applier_target
         toapply = self.rest_api_do("series/unapplied", query=applier_get_args)
@@ -1084,7 +1121,7 @@ class ApplyCommand(SubCommand):
         series_url = toapply["resource_uri"]
         result_url = toapply["result_uri"]
         push_options = toapply.get("push_options", None)
-        data = {}
+        data: dict[str, Any] = {}
         try:
             based_on = toapply.get("based_on") or {}
             if based_on.get("repo"):
@@ -1117,7 +1154,11 @@ class ApplyCommand(SubCommand):
             if push_repo:
                 log = log.replace(push_repo, public_repo)
             print(log)
-            result_json = {"status": "failure", "data": data, "log": log}
+            result_json: dict[str, Any] = {
+                "status": "failure",
+                "data": data,
+                "log": log,
+            }
             self.rest_api_do(
                 url_cmd=result_url,
                 request_method="put",
@@ -1131,7 +1172,7 @@ class ApplyCommand(SubCommand):
         log = logf.read()
         if push_repo:
             log = log.replace(push_repo, public_repo)
-        json_data = {"maintainers": maintainers}
+        json_data: dict[str, Any] = {"maintainers": maintainers}
         self.rest_api_do(
             url_cmd=series_url,
             request_method="patch",
@@ -1149,7 +1190,7 @@ class ApplyCommand(SubCommand):
         )
         return 0
 
-    def do(self, args, argv):
+    def do(self, args: argparse.Namespace, argv: list[str]) -> int:
         if args.applier_mode:
             if (
                 args.repo not in [None, "."]
@@ -1178,7 +1219,7 @@ class ApplyCommand(SubCommand):
             print("Series not complete")
             return 1
 
-        def mformat(a):
+        def mformat(a: Optional[str]) -> Optional[str]:
             return a.replace("%m", r[0]["message-id"]) if a else a
 
         try:
@@ -1191,12 +1232,12 @@ class ApplyCommand(SubCommand):
                 signoff=args.signoff,
             )
             return 0
-        except:
+        except Exception:
             traceback.print_exc()
             return 1
 
 
-def global_args(parser):
+def global_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "-d", "--debug", action="store_true", default=None, help="Enable debug output"
     )
@@ -1216,7 +1257,7 @@ def global_args(parser):
     )
 
 
-def args_merge_config(args):
+def args_merge_config(args: argparse.Namespace) -> None:
     if not args.config:
         for fp in [".patchew.cfg", os.path.expanduser("~/.patchew.cfg")]:
             if os.path.isfile(fp):
@@ -1226,13 +1267,13 @@ def args_merge_config(args):
         return
     cp = configparser.ConfigParser()
     cp.read(args.config)
-    if args.debug == None:
+    if args.debug is None:
         args.debug = cp.getboolean("general", "debug")
-    if args.server == None:
+    if args.server is None:
         args.server = cp.get("general", "server")
 
 
-def main():
+def main() -> Optional[int]:
     parser = argparse.ArgumentParser()
     global_args(parser)
     subparsers = parser.add_subparsers(title="subcommands")
@@ -1254,7 +1295,7 @@ def main():
         logging.debug("Server: %s", args.server)
     if argv and not args.cmdobj.want_argv:
         raise Exception("Unrecognized arguments:\n" + argv[0])
-    base_url = args.server or "https://patchew.org"
+    base_url: str = args.server or "https://patchew.org"
     if base_url.endswith("/"):
         base_url = base_url[:-1]
     args.cmdobj.base_url = base_url
