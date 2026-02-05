@@ -7,13 +7,19 @@
 # Entity table and basic ESC[m parsing based on ansi2html.c from
 # colorized-logs.
 
+from __future__ import annotations
+
 import re
 import abc
 import sys
+from typing import TYPE_CHECKING, Any, Iterator, Optional, Union
 
 from django.views import View
-from django.http import HttpResponse, StreamingHttpResponse, Http404
+from django.http import HttpRequest, HttpResponse, StreamingHttpResponse, Http404
 from django.utils.safestring import mark_safe
+
+if TYPE_CHECKING:
+    from api.models import Result
 
 
 class ANSIProcessor:
@@ -24,16 +30,16 @@ class ANSIProcessor:
     RE_CONTROL = "\x1b(?:%s|%s|[^][])|\r\n|[\b\t\n\f\r]" % (RE_CSI, RE_OSC)
     RE = re.compile("(%s)|(%s)" % (RE_STRING, RE_CONTROL))
 
-    def __init__(self):
-        self.class_to_id = {}
-        self.id_to_class = []
+    def __init__(self) -> None:
+        self.class_to_id: dict[str, int] = {}
+        self.id_to_class: list[str] = []
         self.cur_class = self._class_to_id("")
         self._reset()
         self._reset_attrs()
 
-    def _reset_attrs(self):
-        self.fg = None
-        self.bg = None
+    def _reset_attrs(self) -> None:
+        self.fg: Optional[Union[int, tuple[str, str]]] = None
+        self.bg: Optional[Union[int, tuple[str, str]]] = None
         self.dim = 0
         self.bold = 0
         self.italic = 0
@@ -42,9 +48,9 @@ class ANSIProcessor:
         self.inverse = 0
         self.strike = 0
 
-    def _reset(self):
-        self.line = []
-        self.class_ids = []
+    def _reset(self) -> None:
+        self.line: list[str] = []
+        self.class_ids: list[int] = []
         self.pos = 0
         self.lazy_contents = ""
         self.lazy_accumulate = True
@@ -54,7 +60,7 @@ class ANSIProcessor:
     # is not pointing to the end of the line, and then appends.  Moving the
     # cursor right can add spaces to the end, but those are never styled.
 
-    def _write(self, chars, class_id):
+    def _write(self, chars: str, class_id: int) -> None:
         assert not self.lazy_accumulate or self.lazy_contents == ""
         self.lazy_accumulate = False
         classes = [class_id] * len(chars)
@@ -71,7 +77,7 @@ class ANSIProcessor:
             self.class_ids += classes[last:]
         self.pos += len(chars)
 
-    def _set_pos(self, pos):
+    def _set_pos(self, pos: int) -> None:
         self.pos = pos
         if self.pos > len(self.line):
             assert not self.lazy_accumulate or self.lazy_contents == ""
@@ -81,13 +87,13 @@ class ANSIProcessor:
             self.class_ids += [0] * num
 
     @abc.abstractmethod
-    def _write_span(self, text, class_id):
+    def _write_span(self, text: str, class_id: int) -> Iterator[str]:
         pass
 
     # Flushing a line locates spans that have the same style, and prints those
     # with a <span> tag if they are styled.
 
-    def _write_line(self, suffix):
+    def _write_line(self, suffix: str) -> Iterator[str]:
         # If the line consists of a single string of text with no escapes or
         # control characters, convert() special cases it and does not call
         # _write.  That simple case is handled with a single _write_span.
@@ -109,7 +115,7 @@ class ANSIProcessor:
         yield suffix
         self._reset()
 
-    def _do_one_csi_m(self, it):
+    def _do_one_csi_m(self, it: Iterator[int]) -> None:
         arg = next(it)
         if arg < 10:
             if arg == 0:
@@ -170,10 +176,11 @@ class ANSIProcessor:
             # the remaining light colors: dark grey and white
             self.bg = arg - 92
 
-    def _write_form_feed(self):
-        pass
+    def _write_form_feed(self) -> Iterator[str]:
+        return
+        yield  # make this a generator
 
-    def _class_to_id(self, html_class):
+    def _class_to_id(self, html_class: str) -> int:
         class_id = self.class_to_id.get(html_class, None)
         if class_id is None:
             class_id = len(self.class_to_id)
@@ -181,10 +188,10 @@ class ANSIProcessor:
             self.id_to_class.append(html_class)
         return class_id
 
-    def _compute_class(self):
+    def _compute_class(self) -> None:
         pass
 
-    def _do_csi_m(self, it):
+    def _do_csi_m(self, it: Iterator[int]) -> None:
         try:
             while True:
                 self._do_one_csi_m(it)
@@ -192,19 +199,19 @@ class ANSIProcessor:
             pass
         self._compute_class()
 
-    def _do_csi_C(self, it):
+    def _do_csi_C(self, it: Iterator[int]) -> None:
         arg = next(it)
         if arg == 0:
             arg = 1
         self._set_pos(self.pos + arg)
 
-    def _do_csi_D(self, it):
+    def _do_csi_D(self, it: Iterator[int]) -> None:
         arg = next(it)
         if arg == 0:
             arg = 1
         self._set_pos(max(0, self.pos - arg))
 
-    def _do_csi_K(self, it):
+    def _do_csi_K(self, it: Iterator[int]) -> None:
         arg = next(it)
         if arg == 0 or arg == 2:
             assert not self.lazy_accumulate or self.lazy_contents == ""
@@ -222,7 +229,7 @@ class ANSIProcessor:
                 # clearing to the beginning of the line uses unstyled spaces
                 self._write(" " * save_pos, 0)
 
-    def _parse_csi_with_args(self, csi, func):
+    def _parse_csi_with_args(self, csi: str, func: Any) -> None:
         if len(csi) <= 3:
             func(iter([0]))
         else:
@@ -230,7 +237,7 @@ class ANSIProcessor:
             # and there cannot be a ValueError
             func((int(arg) for arg in csi[2:-1].split(";")))
 
-    def _parse_csi(self, csi):
+    def _parse_csi(self, csi: str) -> Iterator[str]:
         if csi[1] != "[":
             return
 
@@ -248,7 +255,7 @@ class ANSIProcessor:
         elif csi[-1] == "m":
             self._parse_csi_with_args(csi, self._do_csi_m)
 
-    def convert(self, input):
+    def convert(self, input: str) -> Iterator[str]:
         for m in self.RE.finditer(input):
             if m.group(1):
                 if self.lazy_accumulate:
@@ -282,14 +289,14 @@ class ANSIProcessor:
                 elif len(seq) > 1:
                     yield from self._parse_csi(seq)
 
-    def finish(self):
+    def finish(self) -> Iterator[str]:
         yield from self._write_line("")
         self._reset_attrs()
 
 
 class ANSI2TextConverter(ANSIProcessor):
     FF = "\u2500" * 72 + "\n"
-    SYMBOLS = {
+    SYMBOLS: dict[str, str] = {
         "\x00": "\u2400",
         "\x01": "\u2401",
         "\x02": "\u2402",
@@ -321,15 +328,15 @@ class ANSI2TextConverter(ANSIProcessor):
     }
     RE_SYMBOLS = re.compile("[\x00-\x1f\x7f]")
 
-    def _write_span(self, text, class_id):
+    def _write_span(self, text: str, class_id: int) -> Iterator[str]:
         yield self.RE_SYMBOLS.sub(lambda x: self.SYMBOLS[x.group(0)], text)
 
-    def _write_form_feed(self):
+    def _write_form_feed(self) -> Iterator[str]:
         yield self.FF
 
 
 class ANSI2HTMLConverter(ANSIProcessor):
-    ENTITIES = {
+    ENTITIES: dict[str, str] = {
         "\x00": "&#x2400;",
         "\x01": "&#x2401;",
         "\x02": "&#x2402;",
@@ -364,7 +371,7 @@ class ANSI2HTMLConverter(ANSIProcessor):
     }
     RE_ENTITIES = re.compile("[\x00-\x1f<>&\x7f]")
 
-    COLORS = [
+    COLORS: list[str] = [
         "BLK",
         "RED",
         "GRN",
@@ -383,18 +390,23 @@ class ANSI2HTMLConverter(ANSIProcessor):
         "HIW",
     ]
 
-    def __init__(self, white_bg=False):
+    def __init__(self, white_bg: bool = False) -> None:
         super().__init__()
         self.default_fg = 0 if white_bg else 7
         self.default_bg = 7 if white_bg else 0
         self.prefix = '<pre class="ansi">'
 
-    def _write_prefix(self):
+    def _write_prefix(self) -> Iterator[str]:
         if self.prefix != "":
             yield self.prefix
             self.prefix = ""
 
-    def _map_color(self, color, default, dim):
+    def _map_color(
+        self,
+        color: Optional[Union[int, tuple[str, str]]],
+        default: int,
+        dim: int,
+    ) -> Union[int, tuple[str, str]]:
         # map a color assigned by _do_one_csi_m to an index in the COLORS array
 
         color = color if color is not None else default
@@ -456,34 +468,34 @@ class ANSI2HTMLConverter(ANSIProcessor):
 
         self.cur_class = self._class_to_id(" ".join(classes))
 
-    def _write_span(self, text, class_id):
+    def _write_span(self, text: str, class_id: int) -> Iterator[str]:
         if class_id > 0:
             yield ('<span class="%s">' % self.id_to_class[class_id])
         yield self.RE_ENTITIES.sub(lambda x: self.ENTITIES[x.group(0)], text)
         if class_id > 0:
             yield "</span>"
 
-    def _write_form_feed(self):
+    def _write_form_feed(self) -> Iterator[str]:
         yield "<hr>"
 
-    def convert(self, input):
+    def convert(self, input: str) -> Iterator[str]:
         yield from self._write_prefix()
         yield from super().convert(input)
 
-    def finish(self):
+    def finish(self) -> Iterator[str]:
         yield from self._write_prefix()
         yield from super().finish()
         yield "</pre>"
         self.prefix = '<pre class="ansi">'
 
 
-def ansi2text(input):
+def ansi2text(input: str) -> Iterator[str]:
     c = ANSI2TextConverter()
     yield from c.convert(input)
     yield from c.finish()
 
 
-def ansi2html(input, white_bg=False):
+def ansi2html(input: str, white_bg: bool = False) -> Iterator[str]:
     c = ANSI2HTMLConverter(white_bg=white_bg)
     yield from c.convert(input)
     yield from c.finish()
@@ -491,8 +503,8 @@ def ansi2html(input, white_bg=False):
 
 class LogView(View, metaclass=abc.ABCMeta):
     @abc.abstractmethod
-    def get_result(self, request, **kwargs):
-        return None
+    def get_result(self, request: HttpRequest, **kwargs: Any) -> Optional[Result]:
+        pass
 
     # Unfortunately <pre> items cannot be focused; for arrow keys to
     # perform scrolling in the colorbox, we need to use an <iframe>
@@ -518,11 +530,13 @@ if (parent.jQuery && parent.jQuery.colorbox) {
     });
 }</script><body>""")
 
-    def generate_html(self, log):
+    def generate_html(self, log: str) -> Iterator[str]:
         yield self.HTML_PROLOG
         yield from ansi2html(log)
 
-    def get(self, request, **kwargs):
+    def get(
+        self, request: HttpRequest, **kwargs: Any
+    ) -> Union[HttpResponse, StreamingHttpResponse]:
         result = self.get_result(request, **kwargs)
         if result is None or not result.is_completed() or result.log is None:
             raise Http404("No log found")

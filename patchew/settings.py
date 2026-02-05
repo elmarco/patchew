@@ -20,8 +20,11 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/1.9/ref/settings/
 """
 
+from __future__ import annotations
+
 import os
 import warnings
+from typing import Any, Optional
 
 # Suppress deprecation warnings from dj_rest_auth using old allauth APIs
 # Remove this filter when dj_rest_auth updates for allauth 65.x
@@ -122,7 +125,7 @@ WSGI_APPLICATION = "patchew.wsgi.application"
 # https://docs.djangoproject.com/en/1.9/ref/settings/#databases
 
 
-def env_detect():
+def env_detect() -> tuple[bool, Optional[str], dict[str, dict[str, Any]]]:
     if "PATCHEW_DB_PORT_5432_TCP_ADDR" in os.environ:
         # Docker/container deployment with PostgreSQL
         # Database credentials are configurable via environment variables
@@ -160,6 +163,7 @@ def env_detect():
 
 
 DEBUG, DATA_DIR, DATABASES = env_detect()
+assert DATA_DIR is not None, "DATA_DIR must be set"
 
 # SECURITY WARNING: keep the secret key used in production secret!
 # In production, set PATCHEW_SECRET_KEY environment variable.
