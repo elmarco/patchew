@@ -8,12 +8,16 @@
 # This work is licensed under the MIT License.  Please see the LICENSE file or
 # http://opensource.org/licenses/MIT.
 
+from __future__ import annotations
+
+from typing import Any
+
 from dj_rest_auth.views import LoginView, LogoutView
 from dj_rest_auth.registration.views import SocialLoginView
 from allauth.socialaccount.providers.google.views import GoogleOAuth2Adapter
 from allauth.socialaccount.providers.oauth2.client import OAuth2Client
 
-from django.urls import include, path, re_path
+from django.urls import include, path, re_path, URLPattern, URLResolver
 from rest_framework.routers import DefaultRouter
 from rest_framework_nested.routers import NestedDefaultRouter
 from rest_framework.schemas import get_schema_view
@@ -43,8 +47,9 @@ results_router = NestedDefaultRouter(
 results_router.include_format_suffixes = False
 results_router.register("results", rest.SeriesResultsViewSet, basename="results")
 
+# djangorestframework-stubs incorrectly types permission_classes as Sequence[str]
 schema_view = get_schema_view(
-    title="API schema", permission_classes=[permissions.AllowAny]
+    title="API schema", permission_classes=[permissions.AllowAny]  # type: ignore[list-item]
 )
 
 
@@ -54,7 +59,7 @@ class GoogleLogin(SocialLoginView):
     client_class = OAuth2Client
 
 
-urlpatterns = []
+urlpatterns: list[Any] = []
 dispatch_module_hook("api_url_hook", urlpatterns=urlpatterns)
 urlpatterns += [
     re_path(

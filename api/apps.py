@@ -7,6 +7,9 @@
 #
 # This work is licensed under the MIT License.  Please see the LICENSE file or
 # http://opensource.org/licenses/MIT.
+
+from __future__ import annotations
+
 from django.apps import AppConfig
 
 
@@ -14,7 +17,7 @@ class ApiConfig(AppConfig):
     name = "api"
     verbose_name = "Patchew Core"
 
-    def ready(self):
+    def ready(self) -> None:
         from mod import load_modules
 
         load_modules()

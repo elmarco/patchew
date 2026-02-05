@@ -8,8 +8,16 @@
 # This work is licensed under the MIT License.  Please see the LICENSE file or
 # http://opensource.org/licenses/MIT.
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, Optional
+
 from rest_framework.pagination import LimitOffsetPagination
 from rest_framework.response import Response
+
+if TYPE_CHECKING:
+    from django.db.models import QuerySet
+    from rest_framework.request import Request
 
 # remove count from paginator
 
@@ -18,7 +26,7 @@ from rest_framework.response import Response
 
 
 class PatchewPagination(LimitOffsetPagination):
-    def get_paginated_response(self, data):
+    def get_paginated_response(self, data: list[Any]) -> Response:
         return Response(
             {
                 "next": self.get_next_link(),
@@ -27,7 +35,9 @@ class PatchewPagination(LimitOffsetPagination):
             }
         )
 
-    def paginate_queryset(self, queryset, request, view=None):
+    def paginate_queryset(
+        self, queryset: QuerySet[Any], request: Request, view: Optional[Any] = None
+    ) -> list[Any]:
         self.offset = self.get_offset(request)
         self.limit = self.get_limit(request) or self.default_limit
 
@@ -43,7 +53,7 @@ class PatchewPagination(LimitOffsetPagination):
 
         return q
 
-    def get_paginated_response_schema(self, schema):
+    def get_paginated_response_schema(self, schema: dict[str, Any]) -> dict[str, Any]:
         ret = super().get_paginated_response_schema(schema)
         del ret["properties"]["count"]
         return ret

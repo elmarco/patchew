@@ -8,7 +8,13 @@
 # This work is licensed under the MIT License.  Please see the LICENSE file or
 # http://opensource.org/licenses/MIT.
 
+from __future__ import annotations
+
+from typing import Any, Optional
+
 from django.contrib import admin
+from django.http import HttpRequest, HttpResponse
+
 from .models import Message, Module, Project, WatchedQuery, QueuedSeries
 from mod import get_module
 
@@ -22,7 +28,9 @@ class MessageAdmin(admin.ModelAdmin):
 
 
 class ModuleAdmin(admin.ModelAdmin):
-    def get_fieldsets(self, request, obj=None):
+    def get_fieldsets(
+        self, request: HttpRequest, obj: Optional[Module] = None
+    ):
         fs = super().get_fieldsets(request, obj)
         if obj:
             po = get_module(obj.name)
@@ -36,10 +44,16 @@ class ModuleAdmin(admin.ModelAdmin):
                     b["description"] = markdown(doc)
         return fs
 
-    def has_add_permission(self, request):
+    def has_add_permission(self, request: HttpRequest) -> bool:
         return False
 
-    def change_view(self, request, object_id, form_url="", extra_context=None):
+    def change_view(
+        self,
+        request: HttpRequest,
+        object_id: str,
+        form_url: str = "",
+        extra_context: Optional[dict[str, Any]] = None,
+    ) -> HttpResponse:
         extra_context = extra_context or {}
         q = Module.objects.filter(pk=object_id).first()
         if q:
