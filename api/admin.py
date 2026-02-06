@@ -28,7 +28,7 @@ class ModuleAdmin(admin.ModelAdmin):
             po = get_module(obj.name)
             if po:
                 a, b = fs[0]
-                b["fields"].remove("name")
+                b["fields"] = [f for f in b["fields"] if f != "name"]
                 doc = type(po).__doc__
                 if doc:
                     from markdown import markdown
