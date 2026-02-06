@@ -31,7 +31,7 @@ class NotEqual(Lookup):
     def as_sql(self, compiler, connection):
         lhs, lhs_params = self.process_lhs(compiler, connection)
         rhs, rhs_params = self.process_rhs(compiler, connection)
-        params = lhs_params + rhs_params
+        params = list(lhs_params) + list(rhs_params)
         return "%s <> %s" % (lhs, rhs), params
 
 
@@ -67,7 +67,7 @@ class NonNullSearchVector(SearchVector):
         if self.weight:
             weight_sql, extra_params = compiler.compile(self.weight)
             sql = "setweight({}, {})".format(sql, weight_sql)
-        return sql, config_params + params + extra_params
+        return sql, list(config_params) + list(params) + list(extra_params)
 
 
 # The abstract syntax tree of the search.  This allows:
