@@ -97,7 +97,7 @@ class Result(models.Model):
         if self.log_entry is None and old_entry is not None:
             # Quick way to check if the field was actually saved to the database
             new_result = Result.objects.filter(pk=self.pk).first()
-            if new_result.log_entry is None:
+            if new_result is not None and new_result.log_entry is None:
                 old_entry.delete()
 
         emit_event("ResultUpdate", obj=self.obj, old_status=old_status, result=self)
@@ -286,7 +286,7 @@ class Project(models.Model):
                     inversed = False
                 for p in m.get_prefixes():
                     if t.startswith("/"):
-                        found = re.match(t[1:], p)
+                        found = bool(re.match(t[1:], p))
                     else:
                         found = t.lower() == p.lower()
                     if found:
