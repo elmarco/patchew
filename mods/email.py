@@ -142,10 +142,8 @@ Email information is configured in "INI" style:
         ssl = self.get_config("smtp", "ssl", "getboolean")
         if settings.DEBUG:
             return DebugSMTP()
-        elif ssl:
-            smtp = smtplib.SMTP_SSL(server, port)
-        else:
-            smtp = smtplib.SMTP(server, port)
+        smtp_class = smtplib.SMTP_SSL if ssl else smtplib.SMTP
+        smtp = smtp_class(server, port)
         if self.get_config("smtp", "auth", "getboolean"):
             smtp.login(username, password)
         return smtp
