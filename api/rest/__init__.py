@@ -544,7 +544,7 @@ class PatchewSearchFilter(filters.BaseFilterBackend):
 class PatchewOrderingFilter(filters.OrderingFilter):
     def filter_queryset(self, request, queryset, view):
         # Always use descending ordering
-        for i in self.get_ordering(request, queryset, view):
+        for i in self.get_ordering(request, queryset, view) or ():
             if i[0] == "-":
                 i = i[1:]
             if i == "last_reply_date":
@@ -586,11 +586,13 @@ class ProjectSeriesViewSet(
         if series.is_patch:
             patches = [series]
         else:
-            patches = Message.objects.filter(
-                in_reply_to=series.message_id,
-                project=self.kwargs["projects_pk"],
-                is_patch=True,
-            ).order_by("patch_num")
+            patches = list(
+                Message.objects.filter(
+                    in_reply_to=series.message_id,
+                    project=self.kwargs["projects_pk"],
+                    is_patch=True,
+                ).order_by("patch_num")
+            )
         return patches
 
     def collect_replies(self, parent, result):
@@ -720,7 +722,7 @@ class MessagesViewSet(BaseMessageViewSet):
         grps = request.user.groups.all()
         grps_name = [grp.name for grp in grps]
         if "importers" not in grps_name:
-            projects = (p for p in projects if p.maintained_by(self.request.user))
+            projects = [p for p in projects if p.maintained_by(self.request.user)]
         results = []
         for project in projects:
             try:
