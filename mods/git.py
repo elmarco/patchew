@@ -295,14 +295,14 @@ class GitModule(PatchewModule):
             else:
                 return push_to.startswith(target_repo)
 
-        projects = Project.objects.values_list("id", "config").all()
-        projects = [
-            pid for pid, config in projects if match_target_repo(config, target_repo)
+        all_projects = Project.objects.values_list("id", "config").all()
+        project_ids = [
+            pid for pid, config in all_projects if match_target_repo(config, target_repo)
         ]
         return Message.objects.filter(
             results__name="git",
             results__status="pending",
-            results__project__pk__in=projects,
+            results__project__pk__in=project_ids,
         )
 
 
