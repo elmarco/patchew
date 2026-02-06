@@ -220,7 +220,8 @@ class MaintainerModule(PatchewModule):
         query = self.query_queue(request, project, name, can_be_empty=True)
         if name == "watched":
             # TODO: make the WatchedQuery per-project
-            q = WatchedQuery.objects.filter(user=request.user).first().query
+            wq = WatchedQuery.objects.filter(user=request.user).first()
+            q = wq.query if wq else ""
             se = SearchEngine([q], request.user)
             if not se.project():
                 q = "project:" + project + " " + q
