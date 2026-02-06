@@ -26,9 +26,9 @@ if "OPENSHIFT_REPO_DIR" in os.environ:
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "patchew.settings")
 
-from distutils.sysconfig import get_python_lib
+from sysconfig import get_paths
 
-os.environ["PYTHON_EGG_CACHE"] = get_python_lib()
+os.environ["PYTHON_EGG_CACHE"] = get_paths()["purelib"]
 
 from django.core.wsgi import get_wsgi_application
 
