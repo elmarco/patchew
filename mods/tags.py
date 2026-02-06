@@ -17,7 +17,7 @@ from api.rest import PluginMethodField
 from django.urls import reverse
 from django.utils.html import format_html
 
-import rest_framework
+import rest_framework.reverse
 
 REV_BY_PREFIX = "Reviewed-by:"
 BASED_ON_PREFIX = "Based-on:"
