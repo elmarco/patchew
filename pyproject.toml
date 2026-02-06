@@ -20,10 +20,43 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["black"]
+dev = ["black", "mypy", "django-stubs", "djangorestframework-stubs"]
 
 [tool.setuptools.packages.find]
 include = ["api*", "mods*", "patchew*", "www*"]
+
+[tool.mypy]
+plugins = ["mypy_django_plugin.main", "mypy_drf_plugin.main"]
+mypy_path = "."
+packages = ["api", "mods", "patchew", "www"]
+
+# Lenient defaults — tighten these as annotations are added
+warn_return_any = true
+warn_unused_configs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+check_untyped_defs = true
+
+# Don't require annotations on existing untyped code yet
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+
+[[tool.mypy.overrides]]
+module = [
+    "compynator.*",
+    "coreapi.*",
+    "inflection.*",
+    "dj_rest_auth.*",
+    "allauth.*",
+    "rest_framework_nested.*",
+    "markdown.*",
+    "debug_toolbar.*",
+]
+ignore_missing_imports = true
+
+[tool.django-stubs]
+django_settings_module = "patchew.settings"
 
 [tool.black]
 target_version = ['py310']
