@@ -110,9 +110,9 @@ class MboxMessage:
 
     def _get_addr_list(self, field, text):
         ret = []
-        f = self._m.get_all(field, [])
-        f = (_parse_header(x) for x in f)
-        addrs = email.utils.getaddresses(f)
+        raw = self._m.get_all(field, [])
+        parsed = (_parse_header(x) for x in raw)
+        addrs = email.utils.getaddresses(parsed)
         for name, addr in addrs:
             name = name or addr
             if not addr:
@@ -122,7 +122,7 @@ class MboxMessage:
             else:
                 ret.append((name, addr))
         if text:
-            ret = ", ".join(ret)
+            return ", ".join(ret)
         return ret
 
     def get_to(self, text=False):
