@@ -255,6 +255,8 @@ class TestingModule(PatchewModule):
 
     def www_view_badge(self, request, project, ext):
         po = Project.objects.filter(name=project).first()
+        if not po:
+            raise Http404("Not found: " + project)
         if po.get_property("testing.failures"):
             return HttpResponseRedirect(
                 "https://img.shields.io/badge/patchew-failing-critical." + ext
