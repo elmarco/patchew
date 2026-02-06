@@ -9,6 +9,7 @@
 # http://opensource.org/licenses/MIT.
 
 from collections import namedtuple
+from django.http import Http404
 from django.urls import re_path
 from django.urls import reverse
 from django.utils.html import format_html
@@ -17,7 +18,8 @@ from django.db.models import Exists, OuterRef
 from mod import PatchewModule
 from api.models import Message
 from api.rest import PluginMethodField
-import rest_framework
+import rest_framework.reverse
+import rest_framework.fields
 from www.views import render_page
 import re
 
