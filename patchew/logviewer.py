@@ -491,7 +491,7 @@ def ansi2html(input, white_bg=False):
 
 class LogView(View, metaclass=abc.ABCMeta):
     @abc.abstractmethod
-    def get_result(request, **kwargs):
+    def get_result(self, request, **kwargs):
         return None
 
     # Unfortunately <pre> items cannot be focused; for arrow keys to
