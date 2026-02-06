@@ -29,7 +29,7 @@ class PatchewPagination(LimitOffsetPagination):
 
     def paginate_queryset(self, queryset, request, view=None):
         self.offset = self.get_offset(request)
-        self.limit = self.get_limit(request)
+        self.limit = self.get_limit(request) or self.default_limit
 
         # Get one extra element to check if there is a "next" page
         q = list(queryset[self.offset : self.offset + self.limit + 1])
