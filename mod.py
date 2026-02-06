@@ -38,7 +38,7 @@ def www_authenticated_op(func):
 class PatchewModule:
     """Module base class"""
 
-    name = None  # The name of the module, must be unique
+    name = ""  # The name of the module, must be overridden
     default_config = ""  # The default config string
     project_config_schema = None
 
@@ -196,6 +196,8 @@ def load_modules():
                 # Use patchew_mods prefix to avoid shadowing stdlib modules
                 module_name = "patchew_mods." + pn
                 spec = importlib.util.spec_from_file_location(module_name, filepath)
+                if spec is None or spec.loader is None:
+                    continue
                 module = importlib.util.module_from_spec(spec)
                 sys.modules[module_name] = module
                 spec.loader.exec_module(module)
